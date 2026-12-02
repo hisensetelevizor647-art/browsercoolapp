@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:wear/wear.dart';
-import 'services/gemini_service.dart';
-import 'services/settings_service.dart';
-import 'services/chat_history_service.dart';
-import 'services/app_localizer.dart';
+
 import 'screens/assistant_screen.dart';
 import 'screens/home_screen.dart';
+import 'services/app_localizer.dart';
+import 'services/chat_history_service.dart';
+import 'services/gemini_service.dart';
+import 'services/settings_service.dart';
 import 'theme/watch_theme.dart';
+import 'widgets/voice_orb.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -49,20 +51,25 @@ void main() async {
     debugPrint('Failed to init chat history: $e');
   }
 
+  final geminiService = GeminiService()
+    ..init(
+      settingsService.model,
+      settingsService.language,
+      settingsService.thinkingLevel,
+      settingsService.customGeminiApiKey,
+    );
+
+  final savedMessages = chatHistoryService.getCurrentSessionMessages();
+  if (savedMessages.isNotEmpty) {
+    geminiService.loadHistoryFromSession(savedMessages);
+  }
+
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: settingsService),
         ChangeNotifierProvider.value(value: chatHistoryService),
-        ChangeNotifierProvider(
-          create: (_) =>
-              GeminiService()
-                ..init(
-                  settingsService.model,
-                  settingsService.language,
-                  settingsService.thinkingLevel,
-                ),
-        ),
+        ChangeNotifierProvider.value(value: geminiService),
       ],
       child: const MyApp(),
     ),
@@ -149,65 +156,26 @@ class AmbientWatchFace extends StatelessWidget {
       builder: (context, settings, _) {
         final l10n = AppLocalizer.fromCode(settings.language);
         final theme = Theme.of(context);
-        final isDark = theme.brightness == Brightness.dark;
         return Scaffold(
-          backgroundColor: theme.scaffoldBackgroundColor,
-          body: Stack(
-            children: [
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: WatchTheme.getGradientColors(
-                        settings.backgroundTheme,
-                        isDark,
-                      ),
-                    ),
+          backgroundColor: Colors.black,
+          body: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const VoiceOrb(
+                  state: VoiceOrbState.idle,
+                  size: 76,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  l10n.tapToWake,
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
+                    fontSize: 11,
                   ),
                 ),
-              ),
-              Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 64,
-                      height: 64,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: theme.colorScheme.primary.withOpacity(0.25),
-                            blurRadius: 16,
-                            spreadRadius: 2,
-                          ),
-                        ],
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: ClipOval(
-                          child: Image.asset(
-                            'assets/icon/app_icon.png',
-                            fit: BoxFit.contain,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      l10n.tapToWake,
-                      style: TextStyle(
-                        color: theme.colorScheme.onSurface.withOpacity(0.68),
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },

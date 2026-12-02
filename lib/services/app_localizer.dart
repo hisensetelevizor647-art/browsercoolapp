@@ -36,25 +36,27 @@ class AppLocalizer {
 
   String get thinkingOff =>
       _t(en: 'Off', uk: 'Вимкнено', sk: 'Vypnuté');
-  String get thinkingLow =>
-      _t(en: 'Low', uk: 'Швидкий', sk: 'Nízky');
+  String get thinkingLow => _t(en: 'Low', uk: 'Швидкий', sk: 'Nízky');
   String get thinkingMedium =>
-      _t(en: 'Medium', uk: 'Збалансований', sk: 'Stredný');
-  String get thinkingHigh =>
-      _t(en: 'High', uk: 'Глибокий', sk: 'Hlboký');
+      _t(en: 'Medium', uk: 'Баланс', sk: 'Stredný');
+  String get thinkingHigh => _t(en: 'High', uk: 'Глибокий', sk: 'Hlboký');
 
   String get darkMode =>
-      _t(en: 'Dark Mode', uk: 'Темна тема', sk: 'Tmavy rezim');
+      _t(en: 'Dark Mode', uk: 'Темна тема', sk: 'Tmavý režim');
 
   String get language => _t(en: 'Language', uk: 'Мова', sk: 'Jazyk');
 
+  String get themeStyle => _t(en: 'Theme', uk: 'Тема', sk: 'Téma');
+
   String get back => _t(en: 'Back', uk: 'Назад', sk: 'Späť');
+
+  String get chats => _t(en: 'Chats', uk: 'Чати', sk: 'Chaty');
 
   String get chatHistory =>
       _t(en: 'CHAT HISTORY', uk: 'ІСТОРІЯ ЧАТУ', sk: 'HISTÓRIA CHATU');
 
   String get noHistory =>
-      _t(en: 'No History', uk: 'Історія порожня', sk: 'Bez histórie');
+      _t(en: 'No chats yet', uk: 'Чатів ще немає', sk: 'Zatiaľ žiadne chaty');
 
   String get searchHistory =>
       _t(en: 'Search chats...', uk: 'Пошук чатів...', sk: 'Hľadať chaty...');
@@ -66,17 +68,10 @@ class AppLocalizer {
 
   String get stop => _t(en: 'Stop', uk: 'Стоп', sk: 'Stop');
 
-  String get stopRecording =>
-      _t(en: 'Stop & Send', uk: 'Стоп і відправити', sk: 'Stop a odoslať');
+  String get cancel => _t(en: 'Cancel', uk: 'Скасувати', sk: 'Zrušiť');
 
-  String get stopGeneration =>
-      _t(en: 'Stop generation', uk: 'Зупинити генерацію', sk: 'Zastaviť generovanie');
-
-  String get newChat => _t(
-    en: 'New chat',
-    uk: 'Новий чат',
-    sk: 'Nový chat',
-  );
+  String get newChat =>
+      _t(en: 'New chat', uk: 'Новий чат', sk: 'Nový chat');
 
   String get micPermissionRequired => _t(
     en: 'Microphone permission required',
@@ -87,8 +82,26 @@ class AppLocalizer {
   String get listening =>
       _t(en: 'Listening...', uk: 'Слухаю...', sk: 'Počúvam...');
 
-  String get transcribing =>
-      _t(en: 'Processing...', uk: 'Розпізнавання...', sk: 'Spracovanie...');
+  String get connecting =>
+      _t(en: 'Connecting...', uk: 'Підключення...', sk: 'Pripájam...');
+
+  String get speaking =>
+      _t(en: 'Speaking...', uk: 'Говорю...', sk: 'Hovorím...');
+
+  String get muted =>
+      _t(en: 'Mic muted', uk: 'Мікрофон вимкн.', sk: 'Mikrofón stlmený');
+
+  String get tapOrbToInterrupt => _t(
+    en: 'Tap orb to interrupt',
+    uk: 'Натисни кулю щоб перебити',
+    sk: 'Klepni na guľu pre prerušenie',
+  );
+
+  String get tapOrbToReconnect => _t(
+    en: 'Tap orb to reconnect',
+    uk: 'Натисни кулю для зʼєднання',
+    sk: 'Klepni na guľu pre pripojenie',
+  );
 
   String get thinking =>
       _t(en: 'Thinking...', uk: 'Думаю...', sk: 'Premýšľam...');
@@ -103,98 +116,109 @@ class AppLocalizer {
   );
 
   String get chatPromptHint => _t(
-    en: 'Type message...',
-    uk: 'Введіть повідомлення...',
-    sk: 'Napíšte správu...',
+    en: 'Message...',
+    uk: 'Повідомлення...',
+    sk: 'Správa...',
   );
 
-  String get devicePromptHint => _t(
-    en: 'Type app to open...',
-    uk: 'Введіть додаток...',
-    sk: 'Napíšte aplikáciu...',
-  );
+  String get dictate =>
+      _t(en: 'Dictate', uk: 'Диктування', sk: 'Diktovať');
+
+  String get liveVoice =>
+      _t(en: 'Live Voice', uk: 'Живий голос', sk: 'Živý hlas');
+
+  String get liveVoiceSelector =>
+      _t(en: 'Live Voice', uk: 'Голос Live', sk: 'Hlas Live');
+
+  String get apiKeyLabel =>
+      _t(en: 'Custom Gemini Key', uk: 'Свій Gemini ключ', sk: 'Vlastný Gemini kľúč');
+
+  String get apiKeyDefault =>
+      _t(en: 'Using built-in key', uk: 'Стандартний ключ', sk: 'Predvolený kľúč');
+
+  String get clear =>
+      _t(en: 'Clear', uk: 'Очистити', sk: 'Vymazať');
 
   String get send => _t(en: 'Send', uk: 'Надіслати', sk: 'Odoslať');
 
   String get open => _t(en: 'Open', uk: 'Відкрити', sk: 'Otvoriť');
 
-  String get deviceControl => _t(
-    en: 'Device control',
-    uk: 'Керування пристроєм',
-    sk: 'Ovládanie zariadenia',
-  );
+  String get copy => _t(en: 'Copy', uk: 'Копіювати', sk: 'Kopírovať');
+
+  String get copied => _t(en: 'Copied', uk: 'Скопійовано', sk: 'Skopírované');
+
+  String get speak => _t(en: 'Speak', uk: 'Озвучити', sk: 'Prečítať');
+
+  String get regenerate =>
+      _t(en: 'Regenerate', uk: 'Ще раз', sk: 'Znova');
 
   String get chatInput =>
-      _t(en: 'Prompt input', uk: 'Панель вводу', sk: 'Vstup promptu');
-
-  String appOpened(String appName) => _t(
-    en: 'Opened: $appName',
-    uk: 'Відкрито: $appName',
-    sk: 'Otvorené: $appName',
-  );
-
-  String appNotFound(String prompt) => _t(
-    en: 'App not found: $prompt',
-    uk: 'Додаток не знайдено: $prompt',
-    sk: 'Aplikácia sa nenašla: $prompt',
-  );
-
-  String appOpenFailed(String appName) => _t(
-    en: 'Failed to open: $appName',
-    uk: 'Не вдалося відкрити: $appName',
-    sk: 'Nepodarilo sa otvoriť: $appName',
-  );
+      _t(en: 'Type message', uk: 'Ввід тексту', sk: 'Zadať správu');
 
   String get idleAssistantHint => _t(
-    en: 'Tap mic to talk',
-    uk: 'Натисни мікрофон',
-    sk: 'Klepni na mikrofón',
+    en: 'Speak naturally',
+    uk: 'Говоріть вільно',
+    sk: 'Hovorte prirodzene',
   );
 
   String thinkingForSeconds(int seconds) => _t(
     en: 'Thinking: ${seconds}s',
-    uk: 'Мислення: $secondsс',
-    sk: 'Premýšľanie: ${seconds}s',
-  );
-
-  String get superVoiceMode => _t(
-    en: 'Super Voice Mode',
-    uk: 'Супер Голосовий Режим',
-    sk: 'Super Hlasový Režim',
+    uk: 'Думаю: $secondsс',
+    sk: 'Premýšľam: ${seconds}s',
   );
 
   String get setDefaultAssistant => _t(
-    en: 'Set OleksandrAI as assistant',
-    uk: 'Встановити як асистента за замовчуванням',
-    sk: 'Nastaviť ako predvoleného asistenta',
+    en: 'Default watch assistant',
+    uk: 'Асистент за замовчуванням',
+    sk: 'Predvolený asistent',
   );
 
   String get assistantSettingsOpened => _t(
     en: 'Assistant settings opened',
-    uk: 'Налаштування асистента відкрито',
-    sk: 'Nastavenia asistenta otvorené',
+    uk: 'Налаштування відкрито',
+    sk: 'Nastavenia otvorené',
   );
 
   String get assistantSettingsUnavailable => _t(
     en: 'Assistant settings unavailable',
-    uk: 'Налаштування асистента недоступні',
-    sk: 'Nastavenia asistenta nedostupné',
+    uk: 'Налаштування недоступні',
+    sk: 'Nastavenia nedostupné',
   );
 
   String get voiceSessionTitle =>
-      _t(en: 'Voice chat', uk: 'Голосовий чат', sk: 'Hlasový chat');
+      _t(en: 'Live Voice', uk: 'Живий голос', sk: 'Živý hlas');
 
   String get subtitlesPlaceholder => _t(
-    en: 'Subtitles will appear here',
-    uk: 'Тут зʼявляться субтитри',
-    sk: 'Titulky sa zobrazia tu',
+    en: 'Live transcript appears here',
+    uk: 'Тут буде розшифровка розмови',
+    sk: 'Tu sa zobrazí prepis',
   );
 
   String get youLabel => _t(en: 'You', uk: 'Ви', sk: 'Vy');
 
   String get aiLabel => _t(en: 'AI', uk: 'AI', sk: 'AI');
 
-  String get voiceOn => _t(en: 'VOICE ON', uk: 'ГОЛОС ON', sk: 'HLAS ON');
+  List<String> get quickPrompts => switch (languageCode) {
+    'uk' => const [
+      'Коротко: що цікавого у світі науки?',
+      'Поясни квантові компʼютери просто',
+      'Дай ідею для продуктивного дня',
+    ],
+    'sk' => const [
+      'Stručne: čo je nové vo vede?',
+      'Vysvetli kvantové počítače jednoducho',
+      'Daj tip na produktívny deň',
+    ],
+    _ => const [
+      'Quick science fact today?',
+      'Explain quantum computing simply',
+      'Give me a productivity tip',
+    ],
+  };
 
-  String get voiceOff => _t(en: 'VOICE OFF', uk: 'ГОЛОС OFF', sk: 'HLAS OFF');
+  String get speechLocale => switch (languageCode) {
+    'uk' => 'uk_UA',
+    'sk' => 'sk_SK',
+    _ => 'en_US',
+  };
 }

@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
@@ -9,12 +11,17 @@ import '../services/chat_history_service.dart';
 import '../services/gemini_service.dart';
 import '../services/settings_service.dart';
 import '../services/text_cleaner.dart';
+import '../services/tts_service.dart';
 import '../services/watch_assistant_service.dart';
 import '../theme/watch_theme.dart';
+import '../utils/device_layout.dart';
+import '../widgets/app_icons.dart';
+import '../widgets/history_drawer.dart';
+import '../widgets/rotary_scroll_wrapper.dart';
+import '../widgets/smart_input_sheet.dart';
+import '../widgets/voice_orb.dart';
 import 'settings_screen.dart';
 import 'voice_live_screen.dart';
-
-enum _PromptPanelMode { none, chat, device }
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -32,56 +39,30 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen>
-    with SingleTickerProviderStateMixin {
-  static const Set<String> _appLaunchVerbs = {'open', 'launch', 'start', 'run'};
-  static const Set<String> _appCommandNoise = {
-    'app',
-    'application',
-    'the',
-    'a',
-    'please',
-    'assistant',
-    'voice',
-    'super',
-    'mode',
-  };
-
+class _HomeScreenState extends State<HomeScreen> {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  final ScrollController _chatScrollController = ScrollController();
+  final TextEditingController _phoneInputController = TextEditingController();
   final stt.SpeechToText _speech = stt.SpeechToText();
-  final TextEditingController _chatController = TextEditingController();
-  final FocusNode _chatFocusNode = FocusNode();
-  final TextEditingController _deviceController = TextEditingController();
-  final FocusNode _deviceFocusNode = FocusNode();
-  final TextEditingController _historySearchController = TextEditingController();
-  final WatchAssistantService _watchAssistantService = WatchAssistantService();
+  final TtsService _ttsService = TtsService();
+  final WatchAssistantService _watchAssistant = WatchAssistantService();
 
-  bool _isListening = false;
-  bool _showHistory = false;
-  bool _isLoadingApps = false;
-  bool _isSuperVoiceMode = false;
-  String _deviceStatus = '';
-  String _superVoiceStatus = '';
-  _PromptPanelMode _panelMode = _PromptPanelMode.none;
-  _PromptPanelMode _listeningMode = _PromptPanelMode.chat;
-  List<WatchAppInfo> _apps = const [];
-
-  // Voice recording timer
-  Timer? _recordTimer;
-  int _recordSeconds = 0;
-
-  late AnimationController _pulseController;
+  bool _isDrawerOpen = false;
+  bool _isDictating = false;
+  double _dictationSoundLevel = 0.0;
+  String _dictatedText = '';
+  int _dictationSeconds = 0;
+  Timer? _dictationTimer;
+  int _lastChatCount = 0;
 
   @override
   void initState() {
     super.initState();
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    );
+    _ttsService.init();
 
     if (widget.openKeyboardOnStart) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _openPanel(_PromptPanelMode.chat);
+        _openWatchKeyboardInput();
       });
     } else if (widget.startInVoiceMode) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -92,26 +73,29 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   void dispose() {
-    _recordTimer?.cancel();
-    _pulseController.dispose();
-    _chatController.dispose();
-    _chatFocusNode.dispose();
-    _deviceController.dispose();
-    _deviceFocusNode.dispose();
-    _historySearchController.dispose();
+    _dictationTimer?.cancel();
+    _speech.stop();
+    _ttsService.stop();
+    _chatScrollController.dispose();
+    _phoneInputController.dispose();
     super.dispose();
   }
 
   AppLocalizer _l10n(BuildContext context) {
-    final language = Provider.of<SettingsService>(
-      context,
-      listen: false,
-    ).language;
-    return AppLocalizer.fromCode(language);
+    final lang = Provider.of<SettingsService>(context, listen: false).language;
+    return AppLocalizer.fromCode(lang);
   }
 
-  dynamic _accentColor(ThemeData theme) => theme.colorScheme.primary;
-  dynamic _accentDarkColor(ThemeData theme) => theme.colorScheme.secondary;
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_chatScrollController.hasClients) return;
+      _chatScrollController.animateTo(
+        _chatScrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    });
+  }
 
   Future<void> _startNewChat() async {
     final l10n = _l10n(context);
@@ -120,1308 +104,1056 @@ class _HomeScreenState extends State<HomeScreen>
     gemini.startNewChat();
     await history.createNewSession(title: l10n.newChat);
     if (!mounted) return;
-    setState(() {
-      _panelMode = _PromptPanelMode.none;
-      _showHistory = false;
-      _isSuperVoiceMode = false;
-      _chatController.clear();
-      _deviceController.clear();
-      _deviceStatus = l10n.newChat;
-      _superVoiceStatus = '';
-    });
-  }
-
-  Future<void> _startListening() async {
-    final l10n = _l10n(context);
-    final micStatus = await Permission.microphone.request();
-    if (micStatus != PermissionStatus.granted) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.micPermissionRequired)));
-      return;
-    }
-
-    final available = await _speech.initialize(
-      onStatus: (status) {
-        if (status == 'notListening' && _isListening) {
-          _stopListening();
-        }
-      },
-      onError: (_) {
-        if (!mounted) return;
-        _stopRecordingTimer();
-        setState(() => _isListening = false);
-      },
-    );
-
-    if (!available) return;
-    final listeningMode = _panelMode == _PromptPanelMode.device
-        ? _PromptPanelMode.device
-        : _PromptPanelMode.chat;
-    if (listeningMode == _PromptPanelMode.device && _apps.isEmpty) {
-      await _loadApps();
-    }
-
-    if (!mounted) return;
-    setState(() {
-      _isListening = true;
-      _listeningMode = listeningMode;
-      _panelMode = listeningMode;
-      _showHistory = false;
-      _recordSeconds = 0;
-      if (listeningMode != _PromptPanelMode.device) {
-        _isSuperVoiceMode = false;
-      }
-      if (listeningMode == _PromptPanelMode.device) {
-        _deviceController.clear();
-      } else {
-        _chatController.clear();
-        _superVoiceStatus = '';
-      }
-    });
-
-    _startRecordingTimer();
-    _pulseController.repeat(reverse: true);
-
-    _speech.listen(
-      listenOptions: stt.SpeechListenOptions(
-        listenMode: stt.ListenMode.dictation,
-        onDevice: true,
-        partialResults: true,
-      ),
-      onResult: (val) {
-        if (!mounted) return;
-        setState(() {
-          if (_listeningMode == _PromptPanelMode.device) {
-            _deviceController.text = val.recognizedWords;
-          } else {
-            _chatController.text = val.recognizedWords;
-          }
-        });
-      },
-    );
-  }
-
-  void _startRecordingTimer() {
-    _recordTimer?.cancel();
-    _recordTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) return;
-      setState(() {
-        _recordSeconds = timer.tick;
-      });
-    });
-  }
-
-  void _stopRecordingTimer() {
-    _recordTimer?.cancel();
-    _recordTimer = null;
-    _pulseController.stop();
-  }
-
-  Future<void> _startSuperVoiceMode() async {
-    if (_isListening && _listeningMode == _PromptPanelMode.device) {
-      await _stopListening();
-      return;
-    }
-
-    if (_apps.isEmpty) {
-      await _loadApps();
-    }
-    if (!mounted) return;
-
-    final l10n = _l10n(context);
-    setState(() {
-      _isSuperVoiceMode = true;
-      _superVoiceStatus = l10n.superVoiceMode;
-      _panelMode = _PromptPanelMode.device;
-      _showHistory = false;
-    });
-
-    await _startListening();
-  }
-
-  Future<void> _openVoiceLiveMode() async {
-    if (_isListening) {
-      _stopRecordingTimer();
-      if (mounted) {
-        setState(() {
-          _isListening = false;
-        });
-      }
-      await _speech.stop();
-    }
-    if (!mounted) return;
-
-    setState(() {
-      _isListening = false;
-      _isSuperVoiceMode = false;
-      _superVoiceStatus = '';
-      _panelMode = _PromptPanelMode.none;
-      _showHistory = false;
-    });
-
-    await Navigator.push(
-      context,
-      PageRouteBuilder(
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            VoiceLiveScreen(isRound: widget.isRound),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          return FadeTransition(
-            opacity: CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeInOut,
-            ),
-            child: child,
-          );
-        },
-        transitionDuration: const Duration(milliseconds: 300),
-      ),
-    );
-  }
-
-  Future<void> _stopListening() async {
-    if (!_isListening) return;
-    _stopRecordingTimer();
-
-    if (mounted) {
-      setState(() => _isListening = false);
-    }
-    await _speech.stop();
-    if (!mounted) return;
-
-    final l10n = _l10n(context);
-    final mode = _listeningMode;
-    final wasSuperVoice = _isSuperVoiceMode && mode == _PromptPanelMode.device;
-    final spoken = TextCleaner.clean(
-      mode == _PromptPanelMode.device
-          ? _deviceController.text
-          : _chatController.text,
-    );
-    if (spoken.isEmpty) {
-      if (wasSuperVoice) {
-        setState(() {
-          _isSuperVoiceMode = false;
-          _superVoiceStatus = l10n.superVoiceMode;
-        });
-      }
-      return;
-    }
-
-    if (mode == _PromptPanelMode.device) {
-      final appQuery = _extractAppQueryFromCommand(spoken);
-      if (appQuery.isEmpty) {
-        if (wasSuperVoice) {
-          setState(() {
-            _isSuperVoiceMode = false;
-            _superVoiceStatus = l10n.appNotFound(spoken);
-          });
-        }
-        return;
-      }
-      if (mounted) {
-        setState(() => _deviceController.text = appQuery);
-      }
-      await _openAppFromPrompt(appQuery);
-      if (wasSuperVoice && mounted) {
-        setState(() {
-          _isSuperVoiceMode = false;
-          _superVoiceStatus = _deviceStatus.isNotEmpty
-              ? _deviceStatus
-              : l10n.appNotFound(appQuery);
-        });
-      }
-      return;
-    }
-
-    if (_looksLikeAppLaunchCommand(spoken)) {
-      final appQuery = _extractAppQueryFromCommand(spoken);
-      if (appQuery.isNotEmpty) {
-        if (mounted) {
-          setState(() {
-            _panelMode = _PromptPanelMode.device;
-            _showHistory = false;
-            _deviceController.text = appQuery;
-          });
-        }
-        await _openAppFromPrompt(appQuery);
-        return;
-      }
-    }
-
-    await _sendChatMessage(spoken);
-  }
-
-  Future<void> _sendChatMessage(String text) async {
-    final cleanedText = TextCleaner.clean(text);
-    if (cleanedText.isEmpty) return;
-
-    final gemini = Provider.of<GeminiService>(context, listen: false);
-    final history = Provider.of<ChatHistoryService>(context, listen: false);
-    await history.addMessageToCurrentSession('user', cleanedText);
-
-    if (mounted) {
-      setState(() {
-        _chatController.clear();
-        _panelMode = _PromptPanelMode.none;
-      });
-    }
-
-    final reply = await gemini.sendMessage(cleanedText);
-    if (reply != null && !reply.startsWith('Error:') && reply != 'Generation stopped') {
-      await history.addMessageToCurrentSession('model', reply);
+    if (_isDrawerOpen) {
+      Navigator.of(context).pop();
     }
   }
 
-  Future<void> _loadChatSession(ChatSession session) async {
+  Future<void> _selectChatSession(ChatSession session) async {
     final gemini = Provider.of<GeminiService>(context, listen: false);
     final history = Provider.of<ChatHistoryService>(context, listen: false);
     gemini.loadHistoryFromSession(session.messages);
     await history.setCurrentSession(session.id);
     if (!mounted) return;
-    setState(() {
-      _showHistory = false;
-      _panelMode = _PromptPanelMode.none;
-    });
-  }
-
-  Future<void> _loadApps() async {
-    if (_isLoadingApps) return;
-    setState(() => _isLoadingApps = true);
-    try {
-      final apps = await _watchAssistantService.getLaunchableApps();
-      if (!mounted) return;
-      setState(() {
-        _apps = apps;
-      });
-    } finally {
-      if (mounted) {
-        setState(() => _isLoadingApps = false);
-      }
+    if (_isDrawerOpen) {
+      Navigator.of(context).pop();
     }
+    _scrollToBottom();
   }
 
-  void _openPanel(_PromptPanelMode mode, {bool requestFocus = true}) {
-    setState(() {
-      _panelMode = _panelMode == mode ? _PromptPanelMode.none : mode;
-      _showHistory = false;
-      _isSuperVoiceMode = false;
-    });
-
-    if (_panelMode == _PromptPanelMode.none) return;
-    if (_panelMode == _PromptPanelMode.device && _apps.isEmpty) {
-      _loadApps();
+  Future<void> _openSettings() async {
+    if (_isDrawerOpen) {
+      Navigator.of(context).pop();
     }
-    if (!requestFocus) return;
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (_panelMode == _PromptPanelMode.chat) {
-        _chatFocusNode.requestFocus();
-      } else if (_panelMode == _PromptPanelMode.device) {
-        _deviceFocusNode.requestFocus();
-      }
-    });
-  }
-
-  WatchAppInfo? _findBestApp(String prompt) {
-    final query = _normalizeForMatch(_extractAppQueryFromCommand(prompt));
-    if (query.isEmpty) return null;
-
-    final compactQuery = query.replaceAll(' ', '');
-    WatchAppInfo? bestApp;
-    var bestScore = 0;
-    final words = query.split(' ').where((w) => w.trim().isNotEmpty).toList();
-
-    for (final app in _apps) {
-      final appName = _normalizeForMatch(app.appName);
-      final packageName = _normalizeForMatch(
-        app.packageName.replaceAll(RegExp(r'[._-]+'), ' '),
-      );
-      final compactAppName = appName.replaceAll(' ', '');
-      final compactPackage = packageName.replaceAll(' ', '');
-      var score = 0;
-
-      if (appName == query || packageName == query) {
-        score += 80;
-      }
-      if (compactAppName == compactQuery || compactPackage == compactQuery) {
-        score += 50;
-      }
-      if (appName.startsWith(query)) {
-        score += 28;
-      }
-      if (packageName.startsWith(query)) {
-        score += 18;
-      }
-      if (appName.contains(query) || packageName.contains(query)) {
-        score += 22;
-      }
-      for (final word in words) {
-        if (word.length < 2) continue;
-        if (appName == word || packageName == word) score += 16;
-        if (appName.startsWith(word)) score += 7;
-        if (packageName.startsWith(word)) score += 4;
-        if (appName.contains(word)) score += 5;
-        if (packageName.contains(word)) score += 3;
-      }
-      if (score > bestScore) {
-        bestScore = score;
-        bestApp = app;
-      }
-    }
-
-    return bestScore > 6 ? bestApp : null;
-  }
-
-  Future<void> _openApp(WatchAppInfo app) async {
-    final l10n = _l10n(context);
-    final success = await _watchAssistantService.openApp(app.packageName);
-    if (!mounted) return;
-    setState(() {
-      _deviceStatus = success
-          ? l10n.appOpened(app.appName)
-          : l10n.appOpenFailed(app.appName);
-      if (success) {
-        _panelMode = _PromptPanelMode.none;
-        _deviceController.clear();
-      }
-    });
-  }
-
-  Future<void> _openAppFromPrompt([String? promptOverride]) async {
-    final l10n = _l10n(context);
-    final rawPrompt = TextCleaner.clean(
-      promptOverride ?? _deviceController.text,
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SettingsScreen(isRound: widget.isRound),
+      ),
     );
-    final prompt = _extractAppQueryFromCommand(rawPrompt);
-    if (prompt.isEmpty) {
-      if (!mounted) return;
-      setState(() {
-        _deviceStatus = l10n.appNotFound(rawPrompt);
-      });
+  }
+
+  Future<void> _openVoiceLiveMode() async {
+    if (_isDictating) {
+      await _cancelDictation();
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      PageRouteBuilder(
+        pageBuilder: (_, _, _) => VoiceLiveScreen(isRound: widget.isRound),
+        transitionsBuilder: (_, anim, _, child) => FadeTransition(
+          opacity: CurvedAnimation(parent: anim, curve: Curves.easeInOut),
+          child: child,
+        ),
+        transitionDuration: const Duration(milliseconds: 240),
+      ),
+    );
+  }
+
+  Future<void> _sendMessage(String rawText) async {
+    final text = TextCleaner.cleanChat(rawText);
+    if (text.isEmpty) return;
+
+    final gemini = Provider.of<GeminiService>(context, listen: false);
+    final history = Provider.of<ChatHistoryService>(context, listen: false);
+
+    _phoneInputController.clear();
+    await history.addMessageToCurrentSession('user', text);
+    _scrollToBottom();
+
+    final reply = await gemini.sendMessage(text);
+    if (!mounted) return;
+    if (reply != null &&
+        !reply.startsWith('Error:') &&
+        reply != 'Generation stopped') {
+      await history.addMessageToCurrentSession('model', reply);
+    }
+    _scrollToBottom();
+  }
+
+  Future<void> _openWatchKeyboardInput() async {
+    final l10n = _l10n(context);
+    final layout = DeviceLayout.of(context, isRoundWatch: widget.isRound);
+    final text = await SmartInputHelper.show(
+      context,
+      hint: l10n.chatPromptHint,
+      isWatch: layout.isWatch,
+    );
+    if (text != null && text.isNotEmpty && mounted) {
+      await _sendMessage(text);
+    }
+  }
+
+  // ── Simple Mic Dictation (STT into text chat) ───────────
+
+  Future<void> _startDictation() async {
+    if (_isDictating) {
+      await _finishDictation();
       return;
     }
 
-    if (_apps.isEmpty) {
-      await _loadApps();
-    }
-
-    final match = _findBestApp(prompt);
-    if (match == null) {
-      if (!mounted) return;
-      setState(() {
-        _deviceStatus = l10n.appNotFound(prompt);
-      });
+    final l10n = _l10n(context);
+    final micStatus = await Permission.microphone.request();
+    if (!mounted) return;
+    if (micStatus != PermissionStatus.granted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.micPermissionRequired)),
+      );
       return;
     }
-    await _openApp(match);
-  }
 
-  String _normalizeForMatch(String value) {
-    final cleaned = TextCleaner.clean(value).toLowerCase();
-    return cleaned
-        .replaceAll(
-          RegExp('[^0-9a-z\\u0400-\\u04FF._\\-\\s]+', caseSensitive: false),
-          ' ',
-        )
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-  }
-
-  bool _looksLikeAppLaunchCommand(String prompt) {
-    final normalized = _normalizeForMatch(prompt);
-    if (normalized.isEmpty) return false;
-    final tokens = normalized.split(' ').where((w) => w.isNotEmpty).toList();
-    if (tokens.isEmpty) return false;
-    final limit = tokens.length > 4 ? 4 : tokens.length;
-    for (var i = 0; i < limit; i++) {
-      if (_appLaunchVerbs.contains(tokens[i])) return true;
+    bool sttAvailable = false;
+    try {
+      sttAvailable = await _speech.initialize(
+        onStatus: (status) {
+          if ((status == 'done' || status == 'notListening') && _isDictating) {
+            _finishDictation();
+          }
+        },
+        onError: (_) {
+          if (mounted && _isDictating) {
+            _finishDictation();
+          }
+        },
+      );
+    } catch (_) {
+      sttAvailable = false;
     }
-    return false;
-  }
 
-  String _extractAppQueryFromCommand(String prompt) {
-    final normalized = _normalizeForMatch(prompt);
-    if (normalized.isEmpty) return '';
+    if (!mounted) return;
 
-    final tokens = normalized.split(' ').where((w) => w.isNotEmpty).toList();
-    if (tokens.isEmpty) return '';
-
-    var start = 0;
-    final limit = tokens.length > 4 ? 4 : tokens.length;
-    for (var i = 0; i < limit; i++) {
-      if (_appLaunchVerbs.contains(tokens[i])) {
-        start = i + 1;
-        break;
+    if (!sttAvailable) {
+      // Native Android RecognizerIntent fallback for Wear OS watches
+      final nativeText = await _watchAssistant.startSystemVoiceInput(
+        locale: l10n.speechLocale,
+        prompt: l10n.listening,
+      );
+      if (nativeText != null && nativeText.trim().isNotEmpty && mounted) {
+        await _sendMessage(nativeText);
       }
+      return;
     }
 
-    final filtered = tokens
-        .skip(start)
-        .where((token) => !_appCommandNoise.contains(token))
-        .toList();
-    return filtered.join(' ').trim();
+    setState(() {
+      _isDictating = true;
+      _dictatedText = '';
+      _dictationSeconds = 0;
+      _dictationSoundLevel = 0.15;
+    });
+
+    _dictationTimer?.cancel();
+    _dictationTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return;
+      setState(() => _dictationSeconds = t.tick);
+    });
+
+    await _speech.listen(
+      localeId: l10n.speechLocale,
+      listenOptions: stt.SpeechListenOptions(
+        listenMode: stt.ListenMode.dictation,
+        onDevice: false,
+        partialResults: true,
+      ),
+      onSoundLevelChange: (level) {
+        if (!mounted || !_isDictating) return;
+        final norm = ((level + 2) / 12).clamp(0.05, 1.0);
+        setState(() => _dictationSoundLevel = norm);
+      },
+      onResult: (result) {
+        if (!mounted) return;
+        setState(() {
+          _dictatedText = TextCleaner.clean(result.recognizedWords);
+        });
+        if (result.finalResult && _isDictating) {
+          _finishDictation();
+        }
+      },
+    );
   }
 
-  String _formatTimer(int totalSeconds) {
-    final m = (totalSeconds ~/ 60).toString().padLeft(2, '0');
-    final s = (totalSeconds % 60).toString().padLeft(2, '0');
-    return '$m:$s';
+  Future<void> _finishDictation() async {
+    if (!_isDictating) return;
+    _dictationTimer?.cancel();
+    _dictationTimer = null;
+    final captured = TextCleaner.clean(_dictatedText);
+    setState(() {
+      _isDictating = false;
+      _dictatedText = '';
+      _dictationSoundLevel = 0.0;
+    });
+    try {
+      await _speech.stop();
+    } catch (_) {}
+
+    if (captured.isNotEmpty && mounted) {
+      await _sendMessage(captured);
+    }
+  }
+
+  Future<void> _cancelDictation() async {
+    _dictationTimer?.cancel();
+    _dictationTimer = null;
+    setState(() {
+      _isDictating = false;
+      _dictatedText = '';
+      _dictationSoundLevel = 0.0;
+    });
+    try {
+      await _speech.cancel();
+    } catch (_) {}
+  }
+
+  Future<void> _showMessageActions(
+    ChatMessage message,
+    bool isLastModelMessage,
+  ) async {
+    final l10n = _l10n(context);
+    final theme = Theme.of(context);
+    final settings = Provider.of<SettingsService>(context, listen: false);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: theme.colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                ActionChip(
+                  avatar: AppIcon(
+                    AppIconType.speaker,
+                    size: 14,
+                    color: theme.colorScheme.primary,
+                  ),
+                  label: Text(l10n.speak, style: const TextStyle(fontSize: 11)),
+                  onPressed: () async {
+                    Navigator.of(ctx).pop();
+                    await _ttsService.setLanguageCode(settings.language);
+                    await _ttsService.speak(message.content);
+                  },
+                ),
+                ActionChip(
+                  avatar: Icon(
+                    Icons.copy_rounded,
+                    size: 14,
+                    color: theme.colorScheme.primary,
+                  ),
+                  label: Text(l10n.copy, style: const TextStyle(fontSize: 11)),
+                  onPressed: () async {
+                    await Clipboard.setData(
+                      ClipboardData(text: message.content),
+                    );
+                    if (!ctx.mounted) return;
+                    Navigator.of(ctx).pop();
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(l10n.copied)),
+                    );
+                  },
+                ),
+                if (isLastModelMessage)
+                  ActionChip(
+                    avatar: Icon(
+                      Icons.refresh_rounded,
+                      size: 14,
+                      color: theme.colorScheme.secondary,
+                    ),
+                    label: Text(
+                      l10n.regenerate,
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                    onPressed: () async {
+                      Navigator.of(ctx).pop();
+                      final gemini = Provider.of<GeminiService>(
+                        context,
+                        listen: false,
+                      );
+                      final history = Provider.of<ChatHistoryService>(
+                        context,
+                        listen: false,
+                      );
+                      final reply = await gemini.regenerateLastReply();
+                      if (reply != null &&
+                          !reply.startsWith('Error:') &&
+                          reply != 'Generation stopped' &&
+                          mounted) {
+                        await history.addMessageToCurrentSession(
+                          'model',
+                          reply,
+                        );
+                      }
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showQuickModelPicker() async {
+    final settings = Provider.of<SettingsService>(context, listen: false);
+    final gemini = Provider.of<GeminiService>(context, listen: false);
+    final theme = Theme.of(context);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: theme.colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: SettingsService.availableModels.map((m) {
+                final id = m['id']!;
+                final name = m['name']!;
+                final selected = settings.model == id;
+                return ListTile(
+                  dense: true,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  leading: Icon(
+                    selected
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_off_rounded,
+                    size: 18,
+                    color: selected
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.onSurfaceVariant,
+                  ),
+                  title: Text(
+                    name,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight:
+                          selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                  onTap: () {
+                    settings.setModel(id);
+                    gemini.updateModel(id);
+                    Navigator.of(ctx).pop();
+                  },
+                );
+              }).toList(),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final gemini = Provider.of<GeminiService>(context);
+    final layout = DeviceLayout.of(context, isRoundWatch: widget.isRound);
+    final isDark = theme.brightness == Brightness.dark;
 
-    return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      resizeToAvoidBottomInset: false,
-      body: Stack(
-        children: [
-          _buildBackdrop(),
-          _buildMainContent(),
-          if (_isListening) _buildRecordingBanner(theme),
-          if (_isSuperVoiceMode || _superVoiceStatus.isNotEmpty)
-            _buildSuperVoiceBadge(),
-          if (_showHistory) _buildHistoryOverlay(),
-          if (_panelMode != _PromptPanelMode.none && !_isSuperVoiceMode)
-            _buildCurvedPromptPanel(),
-          if (_panelMode == _PromptPanelMode.none) ...[
-            _buildTopControls(),
-            _buildBottomControls(gemini),
-          ],
-        ],
-      ),
-    );
-  }
+    return Consumer2<GeminiService, SettingsService>(
+      builder: (context, gemini, settings, _) {
+        final l10n = AppLocalizer.fromCode(settings.language);
+        if (gemini.chatHistory.length != _lastChatCount) {
+          _lastChatCount = gemini.chatHistory.length;
+          _scrollToBottom();
+        }
 
-  Widget _buildRecordingBanner(ThemeData theme) {
-    return Positioned(
-      top: widget.isRound ? 50 : 26,
-      left: 20,
-      right: 20,
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-          decoration: BoxDecoration(
-            color: Colors.red.shade900.withOpacity(0.9),
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.red.shade600.withOpacity(0.4),
-                blurRadius: 10,
-              ),
-            ],
+        return Scaffold(
+          key: _scaffoldKey,
+          backgroundColor: theme.scaffoldBackgroundColor,
+          resizeToAvoidBottomInset: layout.isPhone,
+          endDrawerEnableOpenDragGesture: true,
+          drawerEdgeDragWidth: layout.isWatch ? layout.width * 0.42 : 72,
+          onEndDrawerChanged: (isOpened) {
+            if (_isDrawerOpen != isOpened) {
+              setState(() => _isDrawerOpen = isOpened);
+            }
+          },
+          endDrawer: HistoryDrawer(
+            isRoundWatch: widget.isRound,
+            isRotaryActive: _isDrawerOpen,
+            onSelectSession: _selectChatSession,
+            onNewChat: _startNewChat,
+            onOpenSettings: _openSettings,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+          body: Stack(
             children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
+              // AMOLED / Theme gradient backdrop
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: WatchTheme.getGradientColors(
+                        settings.backgroundTheme,
+                        isDark,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                _formatTimer(_recordSeconds),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.1,
+
+              SafeArea(
+                child: Column(
+                  children: [
+                    // Top Bar
+                    _buildTopBar(theme, settings, layout),
+
+                    // Main Chat / Empty Orb Area
+                    Expanded(
+                      child: _buildChatBody(theme, gemini, settings, l10n, layout),
+                    ),
+
+                    // Bottom Controls: Phone Composer OR Watch 3-Button Dock
+                    if (layout.isPhone)
+                      _buildPhoneComposer(theme, gemini, l10n)
+                    else
+                      _buildWatchBottomDock(theme, gemini, layout),
+                  ],
                 ),
               ),
+
+              // Right-edge swipe pill hint
+              Positioned(
+                right: 2,
+                top: 0,
+                bottom: 0,
+                child: Center(
+                  child: GestureDetector(
+                    onTap: () => _scaffoldKey.currentState?.openEndDrawer(),
+                    child: Container(
+                      width: 4,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primary.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // Dictation live overlay
+              if (_isDictating) _buildDictationOverlay(theme, l10n, layout),
             ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
-  Widget _buildSuperVoiceBadge() {
-    final theme = Theme.of(context);
-    final l10n = _l10n(context);
-    final text = _isSuperVoiceMode ? l10n.superVoiceMode : _superVoiceStatus;
-
-    return Positioned(
-      left: widget.isRound ? 22 : 10,
-      right: widget.isRound ? 22 : 10,
-      bottom: widget.isRound ? 95 : 74,
-      child: IgnorePointer(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface.withOpacity(0.9),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: theme.colorScheme.primary.withOpacity(0.4),
-            ),
-          ),
-          child: Text(
-            text,
-            maxLines: 1,
-            textAlign: TextAlign.center,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 10,
-              color: theme.colorScheme.onSurface.withOpacity(0.9),
-            ),
-          ),
-        ),
+  Widget _buildTopBar(
+    ThemeData theme,
+    SettingsService settings,
+    DeviceLayout layout,
+  ) {
+    final accent = theme.colorScheme.primary;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        layout.horizontalPadding,
+        layout.isWatch ? 6 : 8,
+        layout.horizontalPadding,
+        4,
       ),
-    );
-  }
-
-  Widget _buildBackdrop() {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return RepaintBoundary(
-      child: Positioned.fill(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: WatchTheme.getGradientColors(
-                Provider.of<SettingsService>(
-                  context,
-                  listen: false,
-                ).backgroundTheme,
-                isDark,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTopControls() {
-    final topInset = widget.isRound ? 28.0 : 8.0;
-    return Positioned(
-      top: topInset,
-      left: widget.isRound ? 14 : 4,
-      right: widget.isRound ? 14 : 4,
       child: Row(
         children: [
-          _buildSmallButton(icon: Icons.add_rounded, onPressed: _startNewChat),
-          Expanded(
-            child: Center(
-              child: _buildSmallButton(
-                icon: Icons.history_rounded,
-                onPressed: () => setState(() {
-                  _showHistory = !_showHistory;
-                  _panelMode = _PromptPanelMode.none;
-                }),
-                isActive: _showHistory,
+          InkWell(
+            onTap: _showQuickModelPicker,
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainer,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: theme.colorScheme.outline),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppIcon(AppIconType.modelSpark, size: 12, color: accent),
+                  const SizedBox(width: 5),
+                  Text(
+                    settings.modelDisplayName,
+                    style: TextStyle(
+                      fontSize: layout.isWatch ? 10 : 12,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-          _buildSmallButton(
-            icon: Icons.settings_rounded,
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => const SettingsScreen()),
+          const Spacer(),
+          _TopIconButton(
+            onTap: _startNewChat,
+            child: AppIcon(
+              AppIconType.newChat,
+              size: 15,
+              color: theme.colorScheme.onSurface,
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBottomControls(GeminiService gemini) {
-    final bottomInset = widget.isRound ? 22.0 : 6.0;
-    final isGenerating = gemini.isLoading;
-
-    return Positioned(
-      bottom: bottomInset,
-      left: widget.isRound ? 14 : 4,
-      right: widget.isRound ? 14 : 4,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          _buildSmallButton(
-            icon: Icons.graphic_eq_rounded,
-            onPressed: () => _openVoiceLiveMode(),
-            onLongPress: () => _startSuperVoiceMode(),
-            isActive:
-                _isSuperVoiceMode || _panelMode == _PromptPanelMode.device,
-            size: 38,
-          ),
-          const SizedBox(width: 14),
-          _buildMicOrStopButton(),
-          const SizedBox(width: 14),
-          // If generating, show Stop button; otherwise show Keyboard button
-          if (isGenerating)
-            _buildSmallButton(
-              icon: Icons.stop_rounded,
-              onPressed: () => gemini.stopGeneration(),
-              isActive: true,
-              size: 38,
-              customColor: Colors.redAccent,
-            )
-          else
-            _buildSmallButton(
-              icon: Icons.keyboard_rounded,
-              onPressed: () => _openPanel(_PromptPanelMode.chat),
-              isActive: _panelMode == _PromptPanelMode.chat,
-              size: 38,
+          const SizedBox(width: 6),
+          _TopIconButton(
+            onTap: () => _scaffoldKey.currentState?.openEndDrawer(),
+            child: AppIcon(
+              AppIconType.historyPanel,
+              size: 15,
+              color: accent,
             ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSmallButton({
-    required IconData icon,
-    required void Function() onPressed,
-    void Function()? onLongPress,
-    bool isActive = false,
-    double size = 38,
-    Color? customColor,
-  }) {
-    final theme = Theme.of(context);
-    final onSurface = theme.colorScheme.onSurface;
-    final baseColor = theme.colorScheme.surface;
-    final accent = customColor ?? _accentColor(theme);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        gradient: isActive
-            ? LinearGradient(
-                colors: [accent, customColor ?? _accentDarkColor(theme)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              )
-            : LinearGradient(
-                colors: isDark
-                    ? const [
-                        Color(0xFF181818),
-                        Color(0xFF0E0E0E),
-                      ]
-                    : [
-                        baseColor.withOpacity(0.94),
-                        baseColor.withOpacity(0.82),
-                      ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+          ),
+          if (layout.isPhone) ...[
+            const SizedBox(width: 6),
+            _TopIconButton(
+              onTap: _openSettings,
+              child: AppIcon(
+                AppIconType.settings,
+                size: 15,
+                color: theme.colorScheme.onSurface,
               ),
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: isActive
-              ? accent.withOpacity(0.95)
-              : isDark
-                  ? const Color(0xFF2A2A2A)
-                  : onSurface.withOpacity(0.14),
-          width: isDark ? 1.0 : 0.8,
-        ),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onPressed,
-          onLongPress: onLongPress,
-          child: Icon(
-            icon,
-            size: size * 0.52,
-            color: isActive ? theme.colorScheme.onPrimary : onSurface,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMicOrStopButton() {
-    final theme = Theme.of(context);
-    final accent = _accentColor(theme);
-
-    if (_isListening) {
-      // Square stop recording button with timer
-      return Container(
-        width: 52,
-        height: 52,
-        decoration: BoxDecoration(
-          color: Colors.redAccent,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.redAccent.shade200.withOpacity(0.5),
-              blurRadius: 12,
             ),
           ],
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: _stopListening,
-            child: const Icon(
-              Icons.stop_rounded,
-              size: 28,
-              color: Colors.white,
-            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildChatBody(
+    ThemeData theme,
+    GeminiService gemini,
+    SettingsService settings,
+    AppLocalizer l10n,
+    DeviceLayout layout,
+  ) {
+    if (gemini.chatHistory.isEmpty && !gemini.isLoading) {
+      return Center(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.symmetric(horizontal: layout.horizontalPadding),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              VoiceOrb(
+                state: VoiceOrbState.idle,
+                size: layout.isPhone ? 130 : 88,
+                onTap: _openVoiceLiveMode,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                l10n.tapToSpeak,
+                style: TextStyle(
+                  fontSize: layout.isPhone ? 14 : 11,
+                  fontWeight: FontWeight.w600,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                alignment: WrapAlignment.center,
+                children: (layout.isPhone
+                        ? l10n.quickPrompts
+                        : l10n.quickPrompts.take(2))
+                    .map((prompt) {
+                  return InkWell(
+                    onTap: () => _sendMessage(prompt),
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainer,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: theme.colorScheme.outline),
+                      ),
+                      child: Text(
+                        prompt,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: layout.isPhone ? 12 : 10,
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.85,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
           ),
         ),
       );
     }
 
-    return SizedBox(
-      width: 52,
-      height: 52,
-      child: FloatingActionButton(
-        heroTag: "mic_main",
-        elevation: 3,
-        onPressed: _startListening,
-        backgroundColor: accent,
-        shape: const CircleBorder(),
-        child: Icon(
-          Icons.mic_rounded,
-          size: 26,
-          color: theme.colorScheme.onPrimary,
+    return RotaryScrollWrapper(
+      controller: _chatScrollController,
+      enabled: !_isDrawerOpen,
+      child: ListView.builder(
+        controller: _chatScrollController,
+        padding: EdgeInsets.fromLTRB(
+          layout.horizontalPadding,
+          6,
+          layout.horizontalPadding,
+          12,
         ),
-      ),
-    );
-  }
-
-  Widget _buildMainContent() {
-    return Consumer2<GeminiService, SettingsService>(
-      builder: (context, gemini, settings, _) {
-        final l10n = AppLocalizer.fromCode(settings.language);
-        final theme = Theme.of(context);
-        final onSurface = theme.colorScheme.onSurface;
-        final accent = _accentColor(theme);
-        final accentDark = _accentDarkColor(theme);
-
-        if (gemini.chatHistory.isEmpty && !gemini.isLoading) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const SizedBox(height: 12),
-                // Properly sized, non-inverted watch logo container
-                Container(
-                  width: 64,
-                  height: 64,
-                  padding: const EdgeInsets.all(10),
+        itemCount: gemini.chatHistory.length + (gemini.isLoading ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (index == gemini.chatHistory.length) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: accent.withOpacity(0.3),
-                      width: 1.5,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: accent.withOpacity(0.25),
-                        blurRadius: 14,
-                        spreadRadius: 2,
-                      ),
-                    ],
-                  ),
-                  child: ClipOval(
-                    child: Image.asset(
-                      'assets/icon/app_icon.png',
-                      fit: BoxFit.contain,
+                      color: theme.colorScheme.primary.withValues(alpha: 0.4),
                     ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  settings.modelDisplayName.toUpperCase(),
-                  style: TextStyle(
-                    color: onSurface.withOpacity(0.65),
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.1,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  l10n.tapToSpeak,
-                  style: TextStyle(
-                    color: onSurface.withOpacity(0.7),
-                    fontSize: 11,
-                  ),
-                ),
-              ],
-            ),
-          );
-        }
-
-        return ListView.builder(
-          padding: EdgeInsets.fromLTRB(
-            widget.isRound ? 24 : 10,
-            widget.isRound ? 56 : 38,
-            widget.isRound ? 24 : 10,
-            widget.isRound ? 115 : 95,
-          ),
-          itemCount: gemini.chatHistory.length + (gemini.isLoading ? 1 : 0),
-          itemBuilder: (context, index) {
-            if (index == gemini.chatHistory.length) {
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Center(
-                  child: Column(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       SizedBox(
-                        width: 18,
-                        height: 18,
+                        width: 14,
+                        height: 14,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation(
-                            accent.withOpacity(0.8),
-                          ),
+                          color: theme.colorScheme.primary,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(width: 8),
                       Text(
                         l10n.thinkingForSeconds(gemini.thinkingSeconds),
                         style: TextStyle(
-                          fontSize: 10,
-                          color: onSurface.withOpacity(0.75),
+                          fontSize: layout.isPhone ? 12 : 10,
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
-                  ),
-                ),
-              );
-            }
-            final content = gemini.chatHistory[index];
-            final isUser = content.role != 'model';
-            final text = _extractContentText(content);
-            final isDark = theme.brightness == Brightness.dark;
-            final modelBubble = isDark ? const Color(0xFF161616) : theme.colorScheme.surface;
-
-            return Align(
-              alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
-              child: Container(
-                margin: const EdgeInsets.symmetric(vertical: 3),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                constraints: BoxConstraints(
-                  maxWidth: MediaQuery.of(context).size.width * 0.85,
-                ),
-                decoration: BoxDecoration(
-                  gradient: isUser
-                      ? LinearGradient(
-                          colors: [accent, accentDark],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        )
-                      : LinearGradient(
-                          colors: isDark
-                              ? const [
-                                  Color(0xFF161616),
-                                  Color(0xFF111111),
-                                ]
-                              : [
-                                  modelBubble.withOpacity(0.95),
-                                  modelBubble.withOpacity(0.88),
-                                ],
-                        ),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: isUser
-                        ? Colors.transparent
-                        : isDark
-                            ? const Color(0xFF262626)
-                            : theme.colorScheme.outline.withOpacity(0.15),
-                    width: 0.8,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: theme.shadowColor.withOpacity(isDark ? 0.35 : 0.12),
-                      blurRadius: 6,
-                    ),
-                  ],
-                ),
-                child: Text(
-                  text,
-                  style: TextStyle(
-                    color: isUser ? theme.colorScheme.onPrimary : onSurface,
-                    fontSize: 11,
                   ),
                 ),
               ),
             );
-          },
-        );
-      },
-    );
-  }
+          }
 
-  // Semicircular bottom curved panel for prompt / keyboard input
-  Widget _buildCurvedPromptPanel() {
-    final settings = Provider.of<SettingsService>(context, listen: false);
-    final l10n = AppLocalizer.fromCode(settings.language);
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final accent = _accentColor(theme);
-    final isDevice = _panelMode == _PromptPanelMode.device;
-    final controller = isDevice ? _deviceController : _chatController;
-    final focusNode = isDevice ? _deviceFocusNode : _chatFocusNode;
+          final msg = gemini.chatHistory[index];
+          final isUser = msg.role != 'model';
+          final isLastModel =
+              !isUser && index == gemini.chatHistory.length - 1;
 
-    return Positioned(
-      left: 0,
-      right: 0,
-      bottom: 0,
-      child: Container(
-        padding: EdgeInsets.fromLTRB(
-          widget.isRound ? 20 : 12,
-          10,
-          widget.isRound ? 20 : 12,
-          widget.isRound ? 24 : 12,
-        ),
-        decoration: BoxDecoration(
-          color: isDark
-              ? const Color(0xFF0F0F0F)
-              : theme.colorScheme.surface.withOpacity(0.98),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          border: Border(
-            top: BorderSide(
-              color: isDark ? accent.withOpacity(0.6) : accent.withOpacity(0.4),
-              width: 1.5,
-            ),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(isDark ? 0.7 : 0.4),
-              blurRadius: 16,
-              offset: const Offset(0, -4),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(
-                  isDevice ? l10n.deviceControl : l10n.chatInput,
+          return Align(
+            alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+            child: GestureDetector(
+              onTap: isUser
+                  ? null
+                  : () => _showMessageActions(msg, isLastModel),
+              onLongPress: () => _showMessageActions(msg, isLastModel),
+              child: Container(
+                margin: const EdgeInsets.symmetric(vertical: 4),
+                padding: EdgeInsets.symmetric(
+                  horizontal: layout.isPhone ? 14 : 11,
+                  vertical: layout.isPhone ? 10 : 8,
+                ),
+                constraints: BoxConstraints(
+                  maxWidth: layout.width * (layout.isPhone ? 0.78 : 0.84),
+                ),
+                decoration: BoxDecoration(
+                  gradient: isUser
+                      ? LinearGradient(
+                          colors: [
+                            theme.colorScheme.primary,
+                            theme.colorScheme.secondary,
+                          ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        )
+                      : null,
+                  color: isUser ? null : theme.colorScheme.surface,
+                  borderRadius: BorderRadius.only(
+                    topLeft: const Radius.circular(16),
+                    topRight: const Radius.circular(16),
+                    bottomLeft: Radius.circular(isUser ? 16 : 4),
+                    bottomRight: Radius.circular(isUser ? 4 : 16),
+                  ),
+                  border: isUser
+                      ? null
+                      : Border.all(color: theme.colorScheme.outline),
+                ),
+                child: Text(
+                  msg.content,
                   style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: accent,
+                    fontSize: layout.isPhone ? 14 : 11.5,
+                    height: 1.32,
+                    color: isUser
+                        ? theme.colorScheme.onPrimary
+                        : theme.colorScheme.onSurface,
                   ),
-                ),
-                const Spacer(),
-                GestureDetector(
-                  onTap: () => setState(() => _panelMode = _PromptPanelMode.none),
-                  child: Container(
-                    padding: const EdgeInsets.all(2),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.onSurface.withOpacity(0.1),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 16,
-                      color: theme.colorScheme.onSurface.withOpacity(0.8),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainerHighest.withOpacity(0.4),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: theme.colorScheme.outline.withOpacity(0.3),
-                      ),
-                    ),
-                    child: TextField(
-                      controller: controller,
-                      focusNode: focusNode,
-                      keyboardType: TextInputType.text,
-                      textInputAction: TextInputAction.send,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      enableInteractiveSelection: true,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: theme.colorScheme.onSurface,
-                      ),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        hintText: isDevice
-                            ? l10n.devicePromptHint
-                            : l10n.chatPromptHint,
-                        hintStyle: TextStyle(
-                          fontSize: 10,
-                          color: theme.colorScheme.onSurface.withOpacity(0.45),
-                        ),
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 6),
-                      ),
-                      onSubmitted: (_) => isDevice
-                          ? _openAppFromPrompt()
-                          : _sendChatMessage(controller.text),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                SizedBox(
-                  width: 32,
-                  height: 32,
-                  child: FloatingActionButton(
-                    heroTag: isDevice ? 'device_send' : 'chat_send',
-                    mini: true,
-                    elevation: 1,
-                    onPressed: isDevice
-                        ? _openAppFromPrompt
-                        : () => _sendChatMessage(controller.text),
-                    backgroundColor: accent,
-                    child: Icon(
-                      isDevice ? Icons.open_in_new_rounded : Icons.send_rounded,
-                      size: 15,
-                      color: theme.colorScheme.onPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (isDevice && _apps.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              SizedBox(
-                height: 55,
-                child: ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _apps.length > 8 ? 8 : _apps.length,
-                  itemBuilder: (context, index) {
-                    final app = _apps[index];
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ActionChip(
-                        label: Text(
-                          app.appName,
-                          style: const TextStyle(fontSize: 9),
-                        ),
-                        onPressed: () => _openApp(app),
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                      ),
-                    );
-                  },
                 ),
               ),
-            ],
-          ],
-        ),
+            ),
+          );
+        },
       ),
     );
   }
 
-  // Searchable & Deletable Chat History Overlay
-  Widget _buildHistoryOverlay() {
-    return Consumer2<ChatHistoryService, SettingsService>(
-      builder: (context, historyService, settings, _) {
-        final l10n = AppLocalizer.fromCode(settings.language);
-        final theme = Theme.of(context);
-        final accent = _accentColor(theme);
-        final searchQuery = _historySearchController.text;
-        final sessions = historyService.filterSessions(searchQuery);
+  Widget _buildWatchBottomDock(
+    ThemeData theme,
+    GeminiService gemini,
+    DeviceLayout layout,
+  ) {
+    final accent = theme.colorScheme.primary;
+    final secondary = theme.colorScheme.secondary;
 
-        final isDark = theme.brightness == Brightness.dark;
-
-        return Container(
-          color: isDark
-              ? Colors.black.withOpacity(0.96)
-              : theme.colorScheme.scrim.withOpacity(0.88),
-          padding: EdgeInsets.fromLTRB(
-            widget.isRound ? 16 : 8,
-            widget.isRound ? 24 : 10,
-            widget.isRound ? 16 : 8,
-            widget.isRound ? 16 : 8,
-          ),
-          child: Column(
-            children: [
-              Text(
-                l10n.chatHistory,
-                style: TextStyle(
-                  color: accent,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.2,
-                ),
-              ),
-              const SizedBox(height: 6),
-              // Search input
-              Container(
-                height: 28,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        layout.horizontalPadding,
+        4,
+        layout.horizontalPadding,
+        layout.isRound ? 14 : 8,
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          // 1. Live Voice Mode button (Orb icon)
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: _openVoiceLiveMode,
+              customBorder: const CircleBorder(),
+              child: Container(
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF141414)
-                      : theme.colorScheme.surface.withOpacity(0.85),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: isDark
-                        ? const Color(0xFF2C2C2C)
-                        : accent.withOpacity(0.3),
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    colors: [
+                      accent.withValues(alpha: 0.24),
+                      secondary.withValues(alpha: 0.24),
+                    ],
                   ),
+                  border: Border.all(color: accent.withValues(alpha: 0.7)),
                 ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.search_rounded,
-                      size: 13,
-                      color: theme.colorScheme.onSurface.withOpacity(0.6),
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: TextField(
-                        controller: _historySearchController,
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                        decoration: InputDecoration(
-                          hintText: l10n.searchHistory,
-                          hintStyle: TextStyle(
-                            fontSize: 9,
-                            color: theme.colorScheme.onSurface.withOpacity(0.45),
-                          ),
-                          isDense: true,
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                    if (_historySearchController.text.isNotEmpty)
-                      GestureDetector(
-                        onTap: () => setState(() => _historySearchController.clear()),
-                        child: Icon(
-                          Icons.close_rounded,
-                          size: 13,
-                          color: theme.colorScheme.onSurface.withOpacity(0.6),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 6),
-              Expanded(
-                child: sessions.isEmpty
-                    ? Center(
-                        child: Text(
-                          l10n.noHistory,
-                          style: TextStyle(
-                            color: theme.colorScheme.onSurface.withOpacity(0.7),
-                            fontSize: 11,
-                          ),
-                        ),
-                      )
-                    : ListView.builder(
-                        padding: EdgeInsets.zero,
-                        itemCount: sessions.length,
-                        itemBuilder: (context, index) {
-                          final session = sessions[index];
-                          final isActive =
-                              session.id == historyService.currentSessionId;
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 2),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isActive
-                                    ? accent.withOpacity(0.2)
-                                    : isDark
-                                        ? const Color(0xFF141414)
-                                        : theme.colorScheme.surface.withOpacity(0.7),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: isActive
-                                      ? accent.withOpacity(0.55)
-                                      : isDark
-                                          ? const Color(0xFF242424)
-                                          : theme.colorScheme.outline.withOpacity(0.2),
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: InkWell(
-                                      onTap: () => _loadChatSession(session),
-                                      child: Text(
-                                        session.title,
-                                        style: TextStyle(
-                                          color: theme.colorScheme.onSurface,
-                                          fontSize: 10,
-                                          fontWeight: isActive
-                                              ? FontWeight.bold
-                                              : FontWeight.normal,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  GestureDetector(
-                                    onTap: () async {
-                                      await historyService.deleteSession(session.id);
-                                    },
-                                    child: Icon(
-                                      Icons.delete_outline_rounded,
-                                      color: Colors.redAccent.shade100,
-                                      size: 15,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-              ),
-              const SizedBox(height: 4),
-              GestureDetector(
-                onTap: () => setState(() => _showHistory = false),
-                child: Text(
-                  l10n.close.toUpperCase(),
-                  style: TextStyle(
-                    color: theme.colorScheme.onSurface.withOpacity(0.7),
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
+                child: Center(
+                  child: AppIcon(
+                    AppIconType.voiceOrb,
+                    size: 20,
+                    color: accent,
+                    secondaryColor: secondary,
                   ),
                 ),
               ),
-            ],
+            ),
           ),
-        );
-      },
+          const SizedBox(width: 14),
+          // 2. Simple Mic Dictation Hero button
+          Material(
+            color: accent,
+            shape: const CircleBorder(),
+            elevation: 3,
+            child: InkWell(
+              onTap: _startDictation,
+              customBorder: const CircleBorder(),
+              child: SizedBox(
+                width: 52,
+                height: 52,
+                child: Center(
+                  child: AppIcon(
+                    AppIconType.micWave,
+                    size: 24,
+                    color: theme.colorScheme.onPrimary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          // 3. Keyboard or Stop Generation button
+          if (gemini.isLoading)
+            Material(
+              color: WatchTheme.coralAccent,
+              shape: const CircleBorder(),
+              child: InkWell(
+                onTap: gemini.stopGeneration,
+                customBorder: const CircleBorder(),
+                child: const SizedBox(
+                  width: 42,
+                  height: 42,
+                  child: Center(
+                    child: AppIcon(
+                      AppIconType.stop,
+                      size: 16,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else
+            Material(
+              color: theme.colorScheme.surfaceContainer,
+              shape: CircleBorder(
+                side: BorderSide(color: theme.colorScheme.outline),
+              ),
+              child: InkWell(
+                onTap: _openWatchKeyboardInput,
+                customBorder: const CircleBorder(),
+                child: SizedBox(
+                  width: 42,
+                  height: 42,
+                  child: Center(
+                    child: AppIcon(
+                      AppIconType.keyboard,
+                      size: 19,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
-  String _extractContentText(ChatMessage content) {
-    final cleaned = TextCleaner.clean(content.content);
-    return cleaned.isEmpty ? '...' : cleaned;
+  Widget _buildPhoneComposer(
+    ThemeData theme,
+    GeminiService gemini,
+    AppLocalizer l10n,
+  ) {
+    final accent = theme.colorScheme.primary;
+    final secondary = theme.colorScheme.secondary;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface.withValues(alpha: 0.92),
+        border: Border(top: BorderSide(color: theme.colorScheme.outline)),
+      ),
+      child: Row(
+        children: [
+          // Live Voice Mode Orb button
+          InkWell(
+            onTap: _openVoiceLiveMode,
+            borderRadius: BorderRadius.circular(22),
+            child: Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  colors: [
+                    accent.withValues(alpha: 0.22),
+                    secondary.withValues(alpha: 0.22),
+                  ],
+                ),
+                border: Border.all(color: accent.withValues(alpha: 0.6)),
+              ),
+              child: Center(
+                child: AppIcon(
+                  AppIconType.voiceOrb,
+                  size: 20,
+                  color: accent,
+                  secondaryColor: secondary,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          // Text Input
+          Expanded(
+            child: TextField(
+              controller: _phoneInputController,
+              textInputAction: TextInputAction.send,
+              onSubmitted: _sendMessage,
+              style: const TextStyle(fontSize: 14),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: l10n.chatPromptHint,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                suffixIcon: IconButton(
+                  onPressed: _startDictation,
+                  icon: AppIcon(
+                    AppIconType.micWave,
+                    size: 18,
+                    color: accent,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          // Send / Stop
+          Material(
+            color: gemini.isLoading ? WatchTheme.coralAccent : accent,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: gemini.isLoading
+                  ? gemini.stopGeneration
+                  : () => _sendMessage(_phoneInputController.text),
+              child: SizedBox(
+                width: 42,
+                height: 42,
+                child: Center(
+                  child: AppIcon(
+                    gemini.isLoading ? AppIconType.stop : AppIconType.send,
+                    size: 17,
+                    color: gemini.isLoading
+                        ? Colors.white
+                        : theme.colorScheme.onPrimary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDictationOverlay(
+    ThemeData theme,
+    AppLocalizer l10n,
+    DeviceLayout layout,
+  ) {
+    final m = (_dictationSeconds ~/ 60).toString().padLeft(2, '0');
+    final s = (_dictationSeconds % 60).toString().padLeft(2, '0');
+
+    return Positioned.fill(
+      child: Container(
+        color: Colors.black.withValues(alpha: 0.88),
+        padding: EdgeInsets.symmetric(horizontal: layout.horizontalPadding),
+        child: SafeArea(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: WatchTheme.coralAccent.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: WatchTheme.coralAccent.withValues(alpha: 0.6),
+                  ),
+                ),
+                child: Text(
+                  '${l10n.dictate}  $m:$s',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: WatchTheme.coralAccent,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              VoiceOrb(
+                state: VoiceOrbState.listening,
+                level: _dictationSoundLevel,
+                size: layout.isPhone ? 120 : 84,
+                onTap: _finishDictation,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                _dictatedText.isEmpty ? l10n.listening : _dictatedText,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: layout.isPhone ? 15 : 12,
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  OutlinedButton(
+                    onPressed: _cancelDictation,
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(color: theme.colorScheme.outline),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                    ),
+                    child: Text(
+                      l10n.cancel,
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  FilledButton(
+                    onPressed: _finishDictation,
+                    style: FilledButton.styleFrom(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                    ),
+                    child: Text(
+                      l10n.send,
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TopIconButton extends StatelessWidget {
+  const _TopIconButton({required this.onTap, required this.child});
+
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surfaceContainer,
+      shape: CircleBorder(
+        side: BorderSide(color: theme.colorScheme.outline),
+      ),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: 32,
+          height: 32,
+          child: Center(child: child),
+        ),
+      ),
+    );
   }
 }

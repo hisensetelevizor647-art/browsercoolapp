@@ -16,7 +16,7 @@ import com.google.common.util.concurrent.ListenableFuture
 
 class MainTileService : TileService() {
     companion object {
-        private const val RESOURCES_VERSION = "5"
+        private const val RESOURCES_VERSION = "6"
     }
 
     private fun createButton(text: String, colorArgb: Int, action: ActionBuilders.Action): LayoutElementBuilders.LayoutElement {
@@ -94,15 +94,15 @@ class MainTileService : TileService() {
             .build()
 
         val columnLayout = LayoutElementBuilders.Column.Builder()
-            .addContent(createButton("Чат", 0xFF00796B.toInt(), startChatAction))
+            .addContent(createButton("Чат", 0xFF0E7490.toInt(), startChatAction))
             .addContent(
                 LayoutElementBuilders.Spacer.Builder().setHeight(DimensionBuilders.dp(8f)).build()
             )
-            .addContent(createButton("Голосовий ввід", 0xFF00B0FF.toInt(), assistantAction))
+            .addContent(createButton("Голосовий ввід", 0xFF0284C7.toInt(), assistantAction))
             .addContent(
                 LayoutElementBuilders.Spacer.Builder().setHeight(DimensionBuilders.dp(8f)).build()
             )
-            .addContent(createButton("Голосовий режим", 0xFFFF9800.toInt(), voiceModeAction))
+            .addContent(createButton("Голосовий режим", 0xFF7C3AED.toInt(), voiceModeAction))
             .build()
 
         val centeredLayout = LayoutElementBuilders.Box.Builder()

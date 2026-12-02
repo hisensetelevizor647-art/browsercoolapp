@@ -2,71 +2,63 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class WatchTheme {
-  static final _lightPrimary = Colors.teal.shade700;
-  static final _lightSecondary = Colors.deepOrange.shade300;
-  static final _lightBackground = Colors.grey.shade50;
-  static final _lightSurface = Colors.white;
+  static const Color cyanPrimary = Color(0xFF22D3EE);
+  static const Color violetSecondary = Color(0xFF8B5CF6);
+  static const Color coralAccent = Color(0xFFF43F5E);
+  static const Color emeraldAccent = Color(0xFF10B981);
 
-  // Real True OLED / AMOLED Dark Theme Constants
-  static const _darkPrimary = Color(0xFF26A69A); // Vibrant crisp teal
-  static const _darkSecondary = Color(0xFFFF8A65); // Warm accent
-  static const _darkBackground = Color(0xFF000000); // 100% True Pitch Black for OLED
-  static const _darkSurface = Color(0xFF121212); // Deep Charcoal
-  static const _darkSurfaceContainer = Color(0xFF1A1A1A); // Slightly raised dark surface
-  static const _darkSurfaceContainerHighest = Color(0xFF242424); // Elevated chip/input
+  static const Color _lightPrimary = Color(0xFF0891B2);
+  static const Color _lightSecondary = Color(0xFF7C3AED);
+  static const Color _lightBackground = Color(0xFFF4F7FB);
+  static const Color _lightSurface = Color(0xFFFFFFFF);
+
+  static const Color _darkBackground = Color(0xFF000000);
+  static const Color _darkSurface = Color(0xFF0C1018);
+  static const Color _darkSurfaceContainer = Color(0xFF141B29);
+  static const Color _darkSurfaceContainerHighest = Color(0xFF1D2638);
+  static const Color _darkOutline = Color(0xFF1F293D);
 
   static List<Color> getGradientColors(String themeId, bool isDark) {
+    if (!isDark) {
+      switch (themeId) {
+        case 'ocean':
+          return const [Color(0xFFE0F7FA), Color(0xFFF0F9FF), Color(0xFFE8EEFF)];
+        case 'sunset':
+          return const [Color(0xFFFFF1F2), Color(0xFFFAF5FF), Color(0xFFF4F7FB)];
+        default:
+          return const [Color(0xFFF4F7FB), Color(0xFFEEF6FF), Color(0xFFF6F4FF)];
+      }
+    }
+
     switch (themeId) {
-      case 'darkVoid':
-        return [
-          const Color(0xFF000000),
-          const Color(0xFF0A0A0A),
-          const Color(0xFF141414),
-          const Color(0xFF000000),
+      case 'aurora':
+        return const [
+          Color(0xFF030B14),
+          Color(0xFF0A061A),
+          Color(0xFF031116),
+          Color(0xFF000000),
         ];
       case 'ocean':
-        return isDark
-            ? [
-                const Color(0xFF001219),
-                const Color(0xFF001F2B),
-                const Color(0xFF0A192F),
-                const Color(0xFF000000),
-              ]
-            : [
-                Colors.cyan.shade500.withOpacity(0.22),
-                Colors.blue.shade600.withOpacity(0.2),
-                Colors.lightBlue.shade400.withOpacity(0.16),
-                Colors.indigo.shade500.withOpacity(0.2),
-              ];
+        return const [
+          Color(0xFF001018),
+          Color(0xFF021B29),
+          Color(0xFF040D1B),
+          Color(0xFF000000),
+        ];
       case 'sunset':
-        return isDark
-            ? [
-                const Color(0xFF1A0A00),
-                const Color(0xFF2B0E14),
-                const Color(0xFF1F0A24),
-                const Color(0xFF000000),
-              ]
-            : [
-                Colors.orange.shade500.withOpacity(0.22),
-                Colors.red.shade500.withOpacity(0.2),
-                Colors.pink.shade400.withOpacity(0.16),
-                Colors.deepPurple.shade500.withOpacity(0.2),
-              ];
-      case 'default':
+        return const [
+          Color(0xFF14060C),
+          Color(0xFF1B0918),
+          Color(0xFF0B0514),
+          Color(0xFF000000),
+        ];
+      case 'amoled':
       default:
-        return isDark
-            ? [
-                const Color(0xFF040A10),
-                const Color(0xFF0D0510),
-                const Color(0xFF050F0B),
-                const Color(0xFF000000),
-              ]
-            : [
-                Colors.blue.shade500.withOpacity(0.22),
-                Colors.red.shade500.withOpacity(0.2),
-                Colors.yellow.shade600.withOpacity(0.16),
-                Colors.green.shade500.withOpacity(0.2),
-              ];
+        return const [
+          Color(0xFF000000),
+          Color(0xFF03060B),
+          Color(0xFF000000),
+        ];
     }
   }
 
@@ -78,6 +70,7 @@ class WatchTheme {
       secondary: _lightSecondary,
       surface: _lightSurface,
       surfaceTint: _lightPrimary,
+      error: coralAccent,
     );
 
     final base = ThemeData(
@@ -86,7 +79,7 @@ class WatchTheme {
       brightness: Brightness.light,
       visualDensity: VisualDensity.compact,
       scaffoldBackgroundColor: _lightBackground,
-      shadowColor: Colors.blueGrey.shade900,
+      shadowColor: const Color(0xFF0F172A),
     );
 
     return base.copyWith(
@@ -97,33 +90,32 @@ class WatchTheme {
         elevation: 0,
       ),
       cardTheme: CardThemeData(
-        color: scheme.surface.withOpacity(0.88),
+        color: scheme.surface,
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: scheme.outline.withValues(alpha: 0.14)),
+        ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: scheme.surfaceContainerHighest.withOpacity(0.5),
+        fillColor: const Color(0xFFEFF3F9),
         hintStyle: TextStyle(
-          color: scheme.onSurface.withOpacity(0.5),
-          fontSize: 11,
+          color: scheme.onSurface.withValues(alpha: 0.45),
+          fontSize: 12,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: scheme.outline.withOpacity(0.18)),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: scheme.outline.withValues(alpha: 0.16)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: scheme.primary.withOpacity(0.45)),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: _lightPrimary, width: 1.3),
         ),
-      ),
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(
-        shape: CircleBorder(),
-        elevation: 3,
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
@@ -134,24 +126,24 @@ class WatchTheme {
   }
 
   static ThemeData dark() {
-    final scheme = ColorScheme(
+    const scheme = ColorScheme(
       brightness: Brightness.dark,
-      primary: _darkPrimary,
-      onPrimary: Colors.black,
-      primaryContainer: const Color(0xFF1B3B36),
-      onPrimaryContainer: const Color(0xFFA7F3D0),
-      secondary: _darkSecondary,
-      onSecondary: Colors.black,
-      secondaryContainer: const Color(0xFF3B231B),
-      onSecondaryContainer: const Color(0xFFFFCCBC),
+      primary: cyanPrimary,
+      onPrimary: Color(0xFF021016),
+      primaryContainer: Color(0xFF0E2C38),
+      onPrimaryContainer: Color(0xFFA5F3FC),
+      secondary: violetSecondary,
+      onSecondary: Colors.white,
+      secondaryContainer: Color(0xFF271B4B),
+      onSecondaryContainer: Color(0xFFDDD6FE),
       surface: _darkSurface,
-      onSurface: const Color(0xFFF1F5F9),
+      onSurface: Color(0xFFF8FAFC),
       surfaceContainer: _darkSurfaceContainer,
       surfaceContainerHighest: _darkSurfaceContainerHighest,
-      onSurfaceVariant: const Color(0xFF94A3B8),
-      outline: const Color(0xFF334155),
-      outlineVariant: const Color(0xFF1E293B),
-      error: const Color(0xFFEF4444),
+      onSurfaceVariant: Color(0xFF94A3B8),
+      outline: _darkOutline,
+      outlineVariant: Color(0xFF131A26),
+      error: coralAccent,
       onError: Colors.white,
     );
 
@@ -163,61 +155,56 @@ class WatchTheme {
       scaffoldBackgroundColor: _darkBackground,
       canvasColor: _darkBackground,
       cardColor: _darkSurface,
-      dialogBackgroundColor: _darkSurface,
+      dialogTheme: const DialogThemeData(backgroundColor: _darkSurface),
       shadowColor: Colors.black,
     );
+
     return base.copyWith(
       textTheme: _safeTextTheme(base.textTheme),
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.transparent,
-        foregroundColor: Color(0xFFF1F5F9),
+        foregroundColor: Color(0xFFF8FAFC),
         elevation: 0,
       ),
       cardTheme: CardThemeData(
         color: _darkSurface,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Color(0xFF262626), width: 1),
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: _darkOutline, width: 1),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: _darkSurfaceContainerHighest,
+        fillColor: _darkSurfaceContainer,
         hintStyle: const TextStyle(
           color: Color(0xFF64748B),
-          fontSize: 11,
+          fontSize: 12,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFF2D3748)),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: _darkOutline),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: _darkPrimary, width: 1.2),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: cyanPrimary, width: 1.3),
         ),
-      ),
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(
-        shape: CircleBorder(),
-        elevation: 2,
-        backgroundColor: _darkSurfaceContainerHighest,
-        foregroundColor: Colors.white,
       ),
       snackBarTheme: const SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: _darkSurfaceContainer,
-        contentTextStyle: TextStyle(color: Color(0xFFF1F5F9), fontSize: 12),
+        contentTextStyle: TextStyle(color: Color(0xFFF8FAFC), fontSize: 12),
       ),
     );
   }
 
   static TextTheme _safeTextTheme(TextTheme base) {
     try {
-      return GoogleFonts.soraTextTheme(base);
+      return GoogleFonts.spaceGroteskTextTheme(base);
     } catch (_) {
       return base;
     }

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'settings_service.dart';
 import 'text_cleaner.dart';
 import 'watch_assistant_service.dart';
 
@@ -15,60 +16,79 @@ class ChatMessage {
 }
 
 class GeminiService with ChangeNotifier {
-  // Google Gemini Key & Base URL
-  static String get geminiApiKey {
+  static String get defaultGeminiApiKey {
     const fromEnv = String.fromEnvironment('GEMINI_API_KEY');
     if (fromEnv.isNotEmpty) return fromEnv;
     return utf8.decode(
-      base64Decode('QVEuQWI4Uk42S2E4Sk85bGlNclVxdG5sVGhqODgzdWhnZl9OMUxVQi1fV2x2SlY3ZHNET2c='),
+      base64Decode(
+        'QVEuQWI4Uk42S2E4Sk85bGlNclVxdG5sVGhqODgzdWhnZl9OMUxVQi1fV2x2SlY3ZHNET2c=',
+      ),
     );
   }
+
   static const String geminiBaseUrl =
       'https://generativelanguage.googleapis.com/v1beta/models';
 
-  // OpenRouter Key & Base URL
   static String get openRouterApiKey {
     const fromEnv = String.fromEnvironment('OPENROUTER_API_KEY');
     if (fromEnv.isNotEmpty) return fromEnv;
     return utf8.decode(
-      base64Decode('c2stb3ItdjEtZWY4MGYxODIyY2Y0MWMxNDJmMjFkNTgzMDFjMmY5YzliZjlmMWQwYjY0NjEyN2RiOTU5YWRiMTBiNzA5NTEwNQ=='),
+      base64Decode(
+        'c2stb3ItdjEtZWY4MGYxODIyY2Y0MWMxNDJmMjFkNTgzMDFjMmY5YzliZjlmMWQwYjY0NjEyN2RiOTU5YWRiMTBiNzA5NTEwNQ==',
+      ),
     );
   }
+
   static const String openRouterBaseUrl =
       'https://openrouter.ai/api/v1/chat/completions';
 
   static const int _maxContextMessages = 20;
+  static const Duration _requestTimeout = Duration(seconds: 25);
   static const String autoLanguageInstruction =
       'Always respond concisely in the same language as the latest user message. '
-      'Keep responses short, smartwatch-friendly, and formatted nicely without unnecessary fluff.';
+      'Keep responses clear, helpful, and easy to read on a small screen.';
 
-  static const String modelUltra = 'gemini-3.7-flash';
-  static const String modelPro = 'cohere/north-mini-code:free';
-  static const String modelFast = 'liquid/lfm-2.5-2.6b:free';
+  static const String modelFlashLite = SettingsService.modelFlashLite;
+  static const String modelAuto = SettingsService.modelAuto;
+  static const String modelFlash37 = SettingsService.modelFlash37;
+  static const String modelErnie = SettingsService.modelErnie;
 
   final List<ChatMessage> _chatHistory = [];
   final WatchAssistantService _watchAssistantService = WatchAssistantService();
 
-  String _modelName = modelUltra;
-  String _thinkingLevel = 'medium'; // 'off', 'low', 'medium', 'high'
+  String _modelName = modelFlashLite;
+  String _lastUsedModel = modelFlashLite;
+  String _thinkingLevel = 'medium';
+  String _customApiKey = '';
   int _activeThinkingJobs = 0;
   DateTime? _thinkingStartedAt;
   Timer? _thinkingTicker;
   int _thinkingSeconds = 0;
 
   bool _isLoading = false;
+  bool _wasStoppedByUser = false;
   http.Client? _activeHttpClient;
 
   bool get isLoading => _isLoading;
   int get thinkingSeconds => _thinkingSeconds;
   String get thinkingLevel => _thinkingLevel;
   String get currentModel => _modelName;
+  String get lastUsedModel => _lastUsedModel;
+  String get effectiveGeminiApiKey =>
+      _customApiKey.isNotEmpty ? _customApiKey : defaultGeminiApiKey;
 
   List<ChatMessage> get chatHistory => List.unmodifiable(_chatHistory);
 
-  void init(String modelName, [String languageCode = 'en', String thinkingLevel = 'medium']) {
+  void init(
+    String modelName, [
+    String languageCode = 'en',
+    String thinkingLevel = 'medium',
+    String customApiKey = '',
+  ]) {
     _modelName = _resolveModelName(modelName);
+    _lastUsedModel = _modelName;
     _thinkingLevel = thinkingLevel;
+    _customApiKey = customApiKey.trim();
   }
 
   void updateModel(String modelName) {
@@ -81,11 +101,17 @@ class GeminiService with ChangeNotifier {
     notifyListeners();
   }
 
+  void updateCustomApiKey(String key) {
+    _customApiKey = key.trim();
+    notifyListeners();
+  }
+
   void updateLanguage(String languageCode) {
-    // Follows user language dynamically
+    // Follows user message language dynamically
   }
 
   void stopGeneration() {
+    _wasStoppedByUser = true;
     if (_activeHttpClient != null) {
       try {
         _activeHttpClient?.close();
@@ -96,29 +122,63 @@ class GeminiService with ChangeNotifier {
   }
 
   Future<String?> sendMessage(String message) async {
-    final trimmed = TextCleaner.clean(message);
+    final trimmed = TextCleaner.cleanChat(message);
     if (trimmed.isEmpty) return null;
 
+    _wasStoppedByUser = false;
     _startThinking();
 
+    _chatHistory.add(ChatMessage(role: 'user', content: trimmed));
+
     try {
-      _chatHistory.add(ChatMessage(role: 'user', content: trimmed));
       final recentHistory = _chatHistory.length > _maxContextMessages
           ? _chatHistory.sublist(_chatHistory.length - _maxContextMessages)
           : _chatHistory;
 
-      final responseText = await _requestCompletion(
-        modelName: _modelName,
+      final responseText = await _requestCompletionWithFallback(
+        preferredModel: _modelName,
         history: recentHistory,
       );
 
-      final finalText = TextCleaner.clean(responseText);
+      final finalText = TextCleaner.cleanChat(responseText);
       final safeText = finalText.isEmpty ? 'No response' : finalText;
       _chatHistory.add(ChatMessage(role: 'model', content: safeText));
       return safeText;
     } catch (e) {
-      if (e.toString().contains('Connection closed') ||
-          (e.toString().contains('ClientException') && !_isLoading)) {
+      if (_wasStoppedByUser) {
+        return 'Generation stopped';
+      }
+      return 'Error: $e';
+    } finally {
+      _stopThinking();
+    }
+  }
+
+  Future<String?> regenerateLastReply() async {
+    if (_chatHistory.isEmpty || _isLoading) return null;
+    if (_chatHistory.last.role == 'model') {
+      _chatHistory.removeLast();
+    }
+    if (_chatHistory.isEmpty) return null;
+
+    _wasStoppedByUser = false;
+    _startThinking();
+    try {
+      final recentHistory = _chatHistory.length > _maxContextMessages
+          ? _chatHistory.sublist(_chatHistory.length - _maxContextMessages)
+          : _chatHistory;
+
+      final responseText = await _requestCompletionWithFallback(
+        preferredModel: _modelName,
+        history: recentHistory,
+      );
+
+      final finalText = TextCleaner.cleanChat(responseText);
+      final safeText = finalText.isEmpty ? 'No response' : finalText;
+      _chatHistory.add(ChatMessage(role: 'model', content: safeText));
+      return safeText;
+    } catch (e) {
+      if (_wasStoppedByUser) {
         return 'Generation stopped';
       }
       return 'Error: $e';
@@ -128,12 +188,13 @@ class GeminiService with ChangeNotifier {
   }
 
   Future<String> askSingleMessage(String prompt, {String? modelName}) async {
-    final cleanedPrompt = TextCleaner.clean(prompt);
+    final cleanedPrompt = TextCleaner.cleanChat(prompt);
     if (cleanedPrompt.isEmpty) return '';
+    _wasStoppedByUser = false;
     _startThinking();
     try {
-      return await _requestCompletion(
-        modelName: _resolveModelName(modelName ?? _modelName),
+      return await _requestCompletionWithFallback(
+        preferredModel: _resolveModelName(modelName ?? _modelName),
         history: [ChatMessage(role: 'user', content: cleanedPrompt)],
       );
     } catch (e) {
@@ -143,7 +204,42 @@ class GeminiService with ChangeNotifier {
     }
   }
 
-  Future<String> _requestCompletion({
+  Future<String> _requestCompletionWithFallback({
+    required String preferredModel,
+    required List<ChatMessage> history,
+  }) async {
+    final candidates = <String>[
+      preferredModel,
+      modelFlashLite,
+      modelAuto,
+      modelErnie,
+    ];
+    final seen = <String>{};
+    final chain = candidates.where((m) => seen.add(m)).toList();
+
+    Object? lastError;
+    for (final candidate in chain) {
+      if (_wasStoppedByUser) {
+        throw Exception('Generation stopped');
+      }
+      try {
+        final result = await _requestSingleModel(
+          modelName: candidate,
+          history: history,
+        );
+        _lastUsedModel = candidate;
+        return result;
+      } catch (e) {
+        if (_wasStoppedByUser) rethrow;
+        lastError = e;
+        debugPrint('Model $candidate failed, trying fallback: $e');
+      }
+    }
+
+    throw lastError ?? Exception('All models failed');
+  }
+
+  Future<String> _requestSingleModel({
     required String modelName,
     required List<ChatMessage> history,
   }) async {
@@ -152,8 +248,8 @@ class GeminiService with ChangeNotifier {
     _activeHttpClient = client;
 
     try {
-      if (modelName == modelUltra) {
-        return await _callGeminiApi(client, history);
+      if (_isGeminiModel(modelName)) {
+        return await _callGeminiApi(client, modelName, history);
       } else {
         return await _callOpenRouterApi(client, modelName, history);
       }
@@ -165,70 +261,94 @@ class GeminiService with ChangeNotifier {
     }
   }
 
+  bool _isGeminiModel(String modelName) {
+    return modelName == modelFlashLite ||
+        modelName == modelAuto ||
+        modelName == modelFlash37;
+  }
+
   Future<String> _callGeminiApi(
     http.Client client,
+    String modelName,
     List<ChatMessage> history,
   ) async {
-    final uri = Uri.parse('$geminiBaseUrl/$modelUltra:generateContent?key=$geminiApiKey');
+    final uri = Uri.parse(
+      '$geminiBaseUrl/$modelName:generateContent?key=$effectiveGeminiApiKey',
+    );
 
     final contents = <Map<String, dynamic>>[];
-
-    // Add conversation history
     for (final item in history) {
       final role = item.role == 'model' ? 'model' : 'user';
-      final text = TextCleaner.clean(item.content);
+      final text = TextCleaner.cleanChat(item.content);
       if (text.isEmpty) continue;
+
+      if (contents.isEmpty && role == 'model') {
+        continue;
+      }
+
+      if (contents.isNotEmpty && contents.last['role'] == role) {
+        final prevParts = contents.last['parts'] as List<dynamic>;
+        final prevText = (prevParts.first as Map)['text'] as String;
+        contents[contents.length - 1] = {
+          'role': role,
+          'parts': [
+            {'text': '$prevText\n$text'},
+          ],
+        };
+        continue;
+      }
+
       contents.add({
         'role': role,
         'parts': [
-          {'text': text}
+          {'text': text},
         ],
       });
     }
 
-    int thinkingBudget = 0;
-    switch (_thinkingLevel) {
-      case 'low':
-        thinkingBudget = 512;
-        break;
-      case 'medium':
-        thinkingBudget = 2048;
-        break;
-      case 'high':
-        thinkingBudget = 4096;
-        break;
-      case 'off':
-      default:
-        thinkingBudget = 0;
-        break;
+    if (contents.isEmpty) {
+      throw Exception('Empty prompt');
     }
 
-    final generationConfig = <String, dynamic>{
-      'temperature': 0.7,
-      'maxOutputTokens': 1500,
+    final thinkingBudget = switch (_thinkingLevel) {
+      'low' => 512,
+      'medium' => 1536,
+      'high' => 3072,
+      _ => 0,
     };
 
-    if (thinkingBudget > 0) {
-      generationConfig['thinkingConfig'] = {
-        'thinkingBudget': thinkingBudget,
+    Future<http.Response> sendReq({required bool includeThinking}) {
+      final generationConfig = <String, dynamic>{
+        'temperature': 0.7,
+        'maxOutputTokens': 1500,
       };
+      if (includeThinking && thinkingBudget > 0) {
+        generationConfig['thinkingConfig'] = {'thinkingBudget': thinkingBudget};
+      }
+
+      final payload = <String, dynamic>{
+        'systemInstruction': {
+          'parts': [
+            {'text': autoLanguageInstruction},
+          ],
+        },
+        'contents': contents,
+        'generationConfig': generationConfig,
+      };
+
+      return client
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(payload),
+          )
+          .timeout(_requestTimeout);
     }
 
-    final payload = <String, dynamic>{
-      'systemInstruction': {
-        'parts': [
-          {'text': autoLanguageInstruction}
-        ]
-      },
-      'contents': contents,
-      'generationConfig': generationConfig,
-    };
-
-    final response = await client.post(
-      uri,
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode(payload),
-    );
+    var response = await sendReq(includeThinking: true);
+    if (response.statusCode == 400 && thinkingBudget > 0) {
+      response = await sendReq(includeThinking: false);
+    }
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception(_extractApiError(response.body, response.statusCode));
@@ -251,11 +371,14 @@ class GeminiService with ChangeNotifier {
     if (parts != null && parts.isNotEmpty) {
       final textBuffer = StringBuffer();
       for (final part in parts) {
-        if (part is Map && part.containsKey('text')) {
-          textBuffer.write(part['text']);
+        if (part is Map) {
+          if (part['thought'] == true) continue;
+          if (part.containsKey('text') && part['text'] != null) {
+            textBuffer.write(part['text']);
+          }
         }
       }
-      final result = TextCleaner.clean(textBuffer.toString());
+      final result = TextCleaner.cleanChat(textBuffer.toString());
       if (result.isNotEmpty) return result;
     }
 
@@ -282,16 +405,18 @@ class GeminiService with ChangeNotifier {
       'stream': false,
     };
 
-    final response = await client.post(
-      uri,
-      headers: {
-        'Authorization': 'Bearer $openRouterApiKey',
-        'Content-Type': 'application/json',
-        'HTTP-Referer': 'https://aiwatch.wearable.app',
-        'X-Title': 'OleksandrAI Watch',
-      },
-      body: jsonEncode(payload),
-    );
+    final response = await client
+        .post(
+          uri,
+          headers: {
+            'Authorization': 'Bearer $openRouterApiKey',
+            'Content-Type': 'application/json',
+            'HTTP-Referer': 'https://aiwatch.wearable.app',
+            'X-Title': 'OleksandrAI Watch',
+          },
+          body: jsonEncode(payload),
+        )
+        .timeout(_requestTimeout);
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception(_extractApiError(response.body, response.statusCode));
@@ -313,8 +438,8 @@ class GeminiService with ChangeNotifier {
       throw Exception('Missing message in model response');
     }
 
-    final content = TextCleaner.clean(message['content']?.toString() ?? '');
-    final reasoning = TextCleaner.clean(
+    final content = TextCleaner.cleanChat(message['content']?.toString() ?? '');
+    final reasoning = TextCleaner.cleanChat(
       message['reasoning_content']?.toString() ?? '',
     );
     final finalText = content.isNotEmpty ? content : reasoning;
@@ -330,7 +455,7 @@ class GeminiService with ChangeNotifier {
 
     for (final item in history) {
       final role = item.role == 'model' ? 'assistant' : 'user';
-      final text = TextCleaner.clean(item.content);
+      final text = TextCleaner.cleanChat(item.content);
       if (text.isEmpty) continue;
 
       if (messages.isNotEmpty && messages.last['role'] == role) {
@@ -362,19 +487,20 @@ class GeminiService with ChangeNotifier {
   }
 
   String _resolveModelName(String modelName) {
-    if (modelName == modelUltra ||
-        modelName == modelPro ||
-        modelName == modelFast) {
+    if (modelName == modelFlashLite ||
+        modelName == modelAuto ||
+        modelName == modelFlash37 ||
+        modelName == modelErnie) {
       return modelName;
     }
-    return modelUltra;
+    return modelFlashLite;
   }
 
   void loadHistoryFromSession(List<Map<String, String>> messages) {
     _chatHistory.clear();
     for (final message in messages) {
       final role = message['role'] ?? 'user';
-      final text = TextCleaner.clean(message['content'] ?? '');
+      final text = TextCleaner.cleanChat(message['content'] ?? '');
       if (text.isEmpty) continue;
       _chatHistory.add(ChatMessage(role: role, content: text));
     }

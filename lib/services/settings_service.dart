@@ -2,11 +2,28 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SettingsService with ChangeNotifier {
-  static const String modelUltra = 'gemini-3.7-flash';
-  static const String modelPro = 'cohere/north-mini-code:free';
-  static const String modelFast = 'liquid/lfm-2.5-2.6b:free';
+  static const String modelFlashLite = 'gemini-3.5-flash-lite';
+  static const String modelAuto = 'gemini-flash-lite-latest';
+  static const String modelFlash37 = 'gemini-3.7-flash';
+  static const String modelErnie = 'baidu/ernie-5.5-flash-preview:free';
 
-  static const String defaultModel = modelUltra;
+  static const String defaultModel = modelFlashLite;
+  static const String defaultLiveVoice = 'Puck';
+
+  static const List<String> availableLiveVoices = [
+    'Puck',
+    'Kore',
+    'Charon',
+    'Fenrir',
+    'Aoede',
+  ];
+
+  static const List<Map<String, String>> availableModels = [
+    {'id': modelFlashLite, 'name': 'Gemini 3.5 Lite'},
+    {'id': modelAuto, 'name': 'Gemini Auto'},
+    {'id': modelFlash37, 'name': 'Gemini 3.7 Flash'},
+    {'id': modelErnie, 'name': 'Ernie 5.5 Free'},
+  ];
 
   SharedPreferences? _prefs;
 
@@ -14,24 +31,20 @@ class SettingsService with ChangeNotifier {
   String _language = 'en';
   String _model = defaultModel;
   String _thinkingLevel = 'medium'; // 'off', 'low', 'medium', 'high'
-  String _backgroundTheme = 'default';
+  String _backgroundTheme = 'amoled'; // 'amoled', 'aurora', 'ocean', 'sunset'
+  String _liveVoice = defaultLiveVoice;
+  String _customGeminiApiKey = '';
 
   ThemeMode get themeMode => _themeMode;
   String get language => _language;
   String get model => _model;
   String get thinkingLevel => _thinkingLevel;
   String get backgroundTheme => _backgroundTheme;
+  String get liveVoice => _liveVoice;
+  String get customGeminiApiKey => _customGeminiApiKey;
 
-  // Available models: 4.0 Ultra, 4.0 Pro, 4.0 Fast
-  static const List<Map<String, String>> availableModels = [
-    {'id': modelUltra, 'name': '4.0 ultra'},
-    {'id': modelPro, 'name': '4.0 pro'},
-    {'id': modelFast, 'name': '4.0 fast'},
-  ];
-
-  // Display name mapping logic
   String get modelDisplayName {
-    for (var m in availableModels) {
+    for (final m in availableModels) {
       if (m['id'] == _model) {
         return m['name']!;
       }
@@ -47,19 +60,39 @@ class SettingsService with ChangeNotifier {
   void _loadSettings() {
     if (_prefs == null) return;
 
-    final themeIndex =
-        _prefs!.getInt('themeMode') ?? 2; // Default to dark (index 2)
-    _themeMode = ThemeMode.values[themeIndex];
+    final themeIndex = _prefs!.getInt('themeMode') ?? 2;
+    _themeMode = ThemeMode
+        .values[themeIndex.clamp(0, ThemeMode.values.length - 1)];
 
-    _language = _prefs!.getString('language') ?? 'en';
+    final storedLang = _prefs!.getString('language') ?? 'en';
+    _language = const {'en', 'uk', 'sk'}.contains(storedLang)
+        ? storedLang
+        : 'en';
+
     final storedModel = _prefs!.getString('model');
     final isKnownModel = availableModels.any((m) => m['id'] == storedModel);
     _model = isKnownModel ? storedModel! : defaultModel;
     if (!isKnownModel) {
       _prefs!.setString('model', _model);
     }
+
     _thinkingLevel = _prefs!.getString('thinkingLevel') ?? 'medium';
-    _backgroundTheme = _prefs!.getString('backgroundTheme') ?? 'default';
+
+    final rawBg = _prefs!.getString('backgroundTheme') ?? 'amoled';
+    _backgroundTheme = switch (rawBg) {
+      'default' || 'darkVoid' || 'amoled' => 'amoled',
+      'aurora' => 'aurora',
+      'ocean' => 'ocean',
+      'sunset' => 'sunset',
+      _ => 'amoled',
+    };
+
+    final rawVoice = _prefs!.getString('liveVoice') ?? defaultLiveVoice;
+    _liveVoice = availableLiveVoices.contains(rawVoice)
+        ? rawVoice
+        : defaultLiveVoice;
+
+    _customGeminiApiKey = _prefs!.getString('customGeminiApiKey') ?? '';
 
     notifyListeners();
   }
@@ -93,5 +126,18 @@ class SettingsService with ChangeNotifier {
     _backgroundTheme = theme;
     notifyListeners();
     await _prefs?.setString('backgroundTheme', theme);
+  }
+
+  Future<void> setLiveVoice(String voice) async {
+    if (!availableLiveVoices.contains(voice)) return;
+    _liveVoice = voice;
+    notifyListeners();
+    await _prefs?.setString('liveVoice', voice);
+  }
+
+  Future<void> setCustomGeminiApiKey(String key) async {
+    _customGeminiApiKey = key.trim();
+    notifyListeners();
+    await _prefs?.setString('customGeminiApiKey', _customGeminiApiKey);
   }
 }
