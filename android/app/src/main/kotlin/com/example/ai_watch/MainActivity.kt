@@ -5,6 +5,7 @@ import android.app.RemoteInput
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Parcelable
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.view.InputDevice
@@ -167,7 +168,7 @@ open class MainActivity : FlutterActivity() {
             .build()
 
         val intent = Intent("com.google.android.wearable.action.REMOTE_INPUT").apply {
-            putExtra("com.google.android.wearable.extra.REMOTE_INPUTS", arrayOf(remoteInput))
+            putExtra("com.google.android.wearable.extra.REMOTE_INPUTS", arrayOf<Parcelable>(remoteInput))
             putExtra("android.support.wearable.input.extra.TITLE", hint)
         }
 

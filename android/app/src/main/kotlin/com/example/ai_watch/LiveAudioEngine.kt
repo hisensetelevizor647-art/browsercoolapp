@@ -1,5 +1,6 @@
 package com.example.ai_watch
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
@@ -53,6 +54,7 @@ class LiveAudioEngine(private val context: Context) {
         eventSink = sink
     }
 
+    @SuppressLint("MissingPermission")
     fun start(): Boolean {
         if (isRunning.get()) return true
 
@@ -370,8 +372,10 @@ class LiveAudioEngine(private val context: Context) {
                     AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
                     AudioDeviceInfo.TYPE_WIRED_HEADSET,
                     AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-                    AudioDeviceInfo.TYPE_USB_HEADSET,
-                    AudioDeviceInfo.TYPE_BLE_HEADSET -> return true
+                    AudioDeviceInfo.TYPE_USB_HEADSET -> return true
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && d.type == AudioDeviceInfo.TYPE_BLE_HEADSET) {
+                    return true
                 }
             }
         }
@@ -396,7 +400,7 @@ class LiveAudioEngine(private val context: Context) {
     }
 
     private fun emitEvent(payload: Map<String, Any>) {
-        val sink = eventSink ?: return
+        if (eventSink == null) return
         mainHandler.post {
             try {
                 eventSink?.success(payload)
