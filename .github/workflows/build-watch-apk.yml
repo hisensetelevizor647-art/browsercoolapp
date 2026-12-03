@@ -44,10 +44,19 @@ jobs:
         run: flutter pub get
 
       - name: Build Unified Release APK
+        shell: bash
         run: |
+          set -o pipefail
           flutter build apk --release --no-tree-shake-icons \
             --build-name="1.0.${{ github.run_number }}" \
-            --build-number="${{ github.run_number }}"
+            --build-number="${{ github.run_number }}" 2>&1 | tee build.log || {
+              ERR=$(grep -E "Error:|FAILURE:|Exception:|e: file://|What went wrong:|BUILD FAILED|^\* " -A 3 build.log | tail -n 35 | tr '\n' ' ' | cut -c1-1500)
+              if [ -z "$ERR" ]; then
+                ERR=$(tail -n 30 build.log | tr '\n' ' ' | cut -c1-1500)
+              fi
+              echo "::error::BUILD_FAILED: $ERR"
+              exit 1
+            }
 
       - name: Prepare Artifacts
         run: |
