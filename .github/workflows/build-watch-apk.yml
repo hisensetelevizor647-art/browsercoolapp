@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: apk-build-${{ github.workflow }}-${{ github.ref }}
@@ -72,3 +72,17 @@ jobs:
           path: build-artifacts/*.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish Public APK Release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" \
+            build-artifacts/app-release.apk \
+            "build-artifacts/ai-watch-v1.0.${{ github.run_number }}-release.apk" \
+            --title "OleksandrAI Watch $TAG" \
+            --notes "Automated Wear OS & Android release APK build ($TAG)." \
+            --target "${{ github.sha }}" \
+            --latest
