@@ -41,25 +41,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.dispose();
   }
 
-  bool _isGeminiModel(String id) {
-    return id == SettingsService.modelFlashLite ||
-        id == SettingsService.modelAuto ||
-        id == SettingsService.modelFlash37;
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final layout = DeviceLayout.of(context, isRoundWatch: widget.isRound);
     final isDark = theme.brightness == Brightness.dark;
-    final accent = theme.colorScheme.primary;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       body: Consumer<SettingsService>(
         builder: (context, settings, _) {
           final l10n = AppLocalizer.fromCode(settings.language);
-          final isGemini = _isGeminiModel(settings.model);
 
           return Stack(
             children: [
@@ -67,8 +59,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
                       colors: WatchTheme.getGradientColors(
                         settings.backgroundTheme,
                         isDark,
@@ -84,57 +76,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     controller: _scrollController,
                     padding: EdgeInsets.fromLTRB(
                       layout.horizontalPadding,
-                      layout.topPadding,
+                      layout.listTopPadding,
                       layout.horizontalPadding,
-                      layout.bottomPadding + 14,
+                      layout.listBottomPadding,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Header
-                        Row(
-                          children: [
-                            InkWell(
-                              onTap: () => Navigator.of(context).pop(),
-                              borderRadius: BorderRadius.circular(18),
-                              child: Container(
-                                width: 32,
-                                height: 32,
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.surfaceContainer,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: theme.colorScheme.outline,
-                                  ),
-                                ),
-                                child: Icon(
-                                  Icons.arrow_back_rounded,
-                                  size: 16,
-                                  color: theme.colorScheme.onSurface,
-                                ),
+                        // Centered header on round watch
+                        Center(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              AppIcon(
+                                AppIconType.settings,
+                                size: 15,
+                                color: theme.colorScheme.onSurface,
                               ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
+                              const SizedBox(width: 6),
+                              Text(
                                 l10n.settings,
                                 style: TextStyle(
-                                  fontSize: layout.isWatch ? 14 : 18,
+                                  fontSize: layout.isWatch ? 13 : 17,
                                   fontWeight: FontWeight.w700,
                                   color: theme.colorScheme.onSurface,
                                 ),
                               ),
-                            ),
-                            AppIcon(
-                              AppIconType.settings,
-                              size: 18,
-                              color: accent,
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
 
-                        // AI Model + Thinking Mode
+                        // OpenRouter AI Models (4.0 Ultra / Pro / Fast)
                         _SectionCard(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -157,41 +130,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   },
                                 );
                               }),
-                              if (isGemini) ...[
-                                const Divider(height: 16, thickness: 0.6),
-                                _SectionLabel(label: l10n.thinkingMode),
-                                const SizedBox(height: 8),
-                                Wrap(
-                                  spacing: 6,
-                                  runSpacing: 6,
-                                  children: [
-                                    for (final entry in [
-                                      ('off', l10n.thinkingOff),
-                                      ('low', l10n.thinkingLow),
-                                      ('medium', l10n.thinkingMedium),
-                                      ('high', l10n.thinkingHigh),
-                                    ])
-                                      _ChoicePill(
-                                        label: entry.$2,
-                                        selected:
-                                            settings.thinkingLevel == entry.$1,
-                                        onTap: () {
-                                          settings.setThinkingLevel(entry.$1);
-                                          Provider.of<GeminiService>(
-                                            context,
-                                            listen: false,
-                                          ).updateThinkingLevel(entry.$1);
-                                        },
-                                      ),
-                                  ],
-                                ),
-                              ],
                             ],
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
 
-                        // Live Voice Selector
+                        // Live Voice Selector (Google Live API)
                         _SectionCard(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -213,7 +157,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ],
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
 
                         // Language
                         _SectionCard(
@@ -244,68 +188,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ],
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
 
-                        // Appearance: Theme & Dark Mode
+                        // Dark Mode (Black & White AMOLED)
                         _SectionCard(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  _SectionLabel(label: l10n.darkMode),
-                                  Switch(
-                                    value: settings.themeMode == ThemeMode.dark,
-                                    onChanged: (val) {
-                                      settings.setThemeMode(
-                                        val ? ThemeMode.dark : ThemeMode.light,
-                                      );
-                                    },
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              _SectionLabel(label: l10n.themeStyle),
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
-                                children: [
-                                  for (final item in [
-                                    ('amoled', 'AMOLED'),
-                                    ('aurora', 'Aurora'),
-                                    ('ocean', 'Ocean'),
-                                    ('sunset', 'Sunset'),
-                                  ])
-                                    _ChoicePill(
-                                      label: item.$2,
-                                      selected:
-                                          settings.backgroundTheme == item.$1,
-                                      onTap: () =>
-                                          settings.setBackgroundTheme(item.$1),
-                                    ),
-                                ],
+                              _SectionLabel(label: l10n.darkMode),
+                              Switch(
+                                value: settings.themeMode == ThemeMode.dark,
+                                onChanged: (val) {
+                                  settings.setThemeMode(
+                                    val ? ThemeMode.dark : ThemeMode.light,
+                                  );
+                                },
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
 
-                        // Custom Gemini API Key
+                        // Optional Custom Google Key (for Live Voice Mode only)
                         _SectionCard(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               _SectionLabel(label: l10n.apiKeyLabel),
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 4),
                               Text(
                                 settings.customGeminiApiKey.isEmpty
                                     ? l10n.apiKeyDefault
                                     : '••••${settings.customGeminiApiKey.length > 4 ? settings.customGeminiApiKey.substring(settings.customGeminiApiKey.length - 4) : settings.customGeminiApiKey}',
                                 style: TextStyle(
-                                  fontSize: 11,
+                                  fontSize: 10,
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
                               ),
@@ -315,8 +231,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   Expanded(
                                     child: OutlinedButton(
                                       onPressed: () async {
-                                        final key =
-                                            await SmartInputHelper.show(
+                                        final key = await SmartInputHelper.show(
                                           context,
                                           hint: l10n.apiKeyLabel,
                                           initialText:
@@ -343,17 +258,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                         ),
                                         shape: RoundedRectangleBorder(
                                           borderRadius:
-                                              BorderRadius.circular(12),
+                                              BorderRadius.circular(14),
                                         ),
                                       ),
                                       child: Text(
                                         l10n.open,
-                                        style: const TextStyle(fontSize: 11),
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          color: theme.colorScheme.onSurface,
+                                        ),
                                       ),
                                     ),
                                   ),
                                   if (settings.customGeminiApiKey.isNotEmpty) ...[
-                                    const SizedBox(width: 8),
+                                    const SizedBox(width: 6),
                                     TextButton(
                                       onPressed: () async {
                                         await settings
@@ -367,7 +285,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       child: Text(
                                         l10n.clear,
                                         style: TextStyle(
-                                          fontSize: 11,
+                                          fontSize: 10.5,
                                           color: theme.colorScheme.error,
                                         ),
                                       ),
@@ -379,9 +297,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                         ),
 
-                        // Default watch assistant (shown on watch)
+                        // Default watch assistant
                         if (_isWatchHardware || layout.isWatch) ...[
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 8),
                           _SectionCard(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -409,7 +327,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     },
                                     child: Text(
                                       l10n.open,
-                                      style: const TextStyle(fontSize: 12),
+                                      style: const TextStyle(fontSize: 11),
                                     ),
                                   ),
                                 ),
@@ -417,6 +335,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                           ),
                         ],
+                        const SizedBox(height: 10),
+                        Center(
+                          child: TextButton.icon(
+                            onPressed: () => Navigator.of(context).pop(),
+                            icon: Icon(
+                              Icons.arrow_back_rounded,
+                              size: 14,
+                              color: theme.colorScheme.onSurface,
+                            ),
+                            label: Text(
+                              l10n.back,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: theme.colorScheme.onSurface,
+                              ),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -439,7 +375,7 @@ class _SectionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(18),
@@ -460,7 +396,7 @@ class _SectionLabel extends StatelessWidget {
     return Text(
       label,
       style: TextStyle(
-        fontSize: 11,
+        fontSize: 10.5,
         fontWeight: FontWeight.w600,
         color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
@@ -482,22 +418,21 @@ class _SelectRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final accent = theme.colorScheme.primary;
+    final primary = theme.colorScheme.primary;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
         margin: const EdgeInsets.only(bottom: 5),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
           color: selected
-              ? accent.withValues(alpha: 0.14)
+              ? primary.withValues(alpha: 0.14)
               : theme.colorScheme.surfaceContainer,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected
-                ? accent.withValues(alpha: 0.65)
-                : theme.colorScheme.outline,
+            color: selected ? primary : theme.colorScheme.outline,
+            width: selected ? 1.1 : 0.8,
           ),
         ),
         child: Row(
@@ -506,15 +441,15 @@ class _SelectRow extends StatelessWidget {
               selected
                   ? Icons.radio_button_checked_rounded
                   : Icons.radio_button_off_rounded,
-              size: 16,
-              color: selected ? accent : theme.colorScheme.onSurfaceVariant,
+              size: 15,
+              color: selected ? primary : theme.colorScheme.onSurfaceVariant,
             ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 label,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 11.5,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   color: theme.colorScheme.onSurface,
                 ),
@@ -541,19 +476,18 @@ class _ChoicePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final accent = theme.colorScheme.primary;
+    final primary = theme.colorScheme.primary;
+    final onPrimary = theme.colorScheme.onPrimary;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
         decoration: BoxDecoration(
-          color: selected
-              ? accent.withValues(alpha: 0.18)
-              : theme.colorScheme.surfaceContainer,
-          borderRadius: BorderRadius.circular(10),
+          color: selected ? primary : theme.colorScheme.surfaceContainer,
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected ? accent : theme.colorScheme.outline,
+            color: selected ? primary : theme.colorScheme.outline,
           ),
         ),
         child: Text(
@@ -561,7 +495,7 @@ class _ChoicePill extends StatelessWidget {
           style: TextStyle(
             fontSize: 10,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? accent : theme.colorScheme.onSurface,
+            color: selected ? onPrimary : theme.colorScheme.onSurface,
           ),
         ),
       ),

@@ -9,7 +9,6 @@ import 'services/chat_history_service.dart';
 import 'services/gemini_service.dart';
 import 'services/settings_service.dart';
 import 'theme/watch_theme.dart';
-import 'widgets/voice_orb.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -162,9 +161,20 @@ class AmbientWatchFace extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const VoiceOrb(
-                  state: VoiceOrbState.idle,
-                  size: 76,
+                Container(
+                  width: 68,
+                  height: 68,
+                  padding: const EdgeInsets.all(10),
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                  ),
+                  child: ClipOval(
+                    child: Image.asset(
+                      'assets/icon/app_icon.png',
+                      fit: BoxFit.contain,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Text(

@@ -16,6 +16,7 @@ class ChatMessage {
 }
 
 class GeminiService with ChangeNotifier {
+  // Google Gemini key is used exclusively for Gemini Live Voice Mode.
   static String get defaultGeminiApiKey {
     const fromEnv = String.fromEnvironment('GEMINI_API_KEY');
     if (fromEnv.isNotEmpty) return fromEnv;
@@ -26,15 +27,13 @@ class GeminiService with ChangeNotifier {
     );
   }
 
-  static const String geminiBaseUrl =
-      'https://generativelanguage.googleapis.com/v1beta/models';
-
+  // OpenRouter key & endpoint for all text chat models (4.0 Ultra / Pro / Fast).
   static String get openRouterApiKey {
     const fromEnv = String.fromEnvironment('OPENROUTER_API_KEY');
     if (fromEnv.isNotEmpty) return fromEnv;
     return utf8.decode(
       base64Decode(
-        'c2stb3ItdjEtZWY4MGYxODIyY2Y0MWMxNDJmMjFkNTgzMDFjMmY5YzliZjlmMWQwYjY0NjEyN2RiOTU5YWRiMTBiNzA5NTEwNQ==',
+        'c2stb3ItdjEtZWVhZjU4YzU5ZGIxY2EzMDhlNzkyYzFkOWZiZTFjOWE4MjFlYThiMDcyOTI0YWU3YjAwMWU0YWQxNjQ5ODM2Ng==',
       ),
     );
   }
@@ -43,21 +42,23 @@ class GeminiService with ChangeNotifier {
       'https://openrouter.ai/api/v1/chat/completions';
 
   static const int _maxContextMessages = 20;
-  static const Duration _requestTimeout = Duration(seconds: 25);
+  static const Duration _requestTimeout = Duration(seconds: 30);
   static const String autoLanguageInstruction =
+      'You are OleksandrAI, a helpful minimalist assistant on a Wear OS smartwatch and phone. '
       'Always respond concisely in the same language as the latest user message. '
-      'Keep responses clear, helpful, and easy to read on a small screen.';
+      'Keep responses clear, direct, and easy to read on a small round screen.';
 
-  static const String modelFlashLite = SettingsService.modelFlashLite;
-  static const String modelAuto = SettingsService.modelAuto;
-  static const String modelFlash37 = SettingsService.modelFlash37;
-  static const String modelErnie = SettingsService.modelErnie;
+  static const String modelUltra = SettingsService.modelUltra;
+  static const String modelPro = SettingsService.modelPro;
+  static const String modelFast = SettingsService.modelFast;
+  static const String _fallbackParticle = 'particle-ai/particle-1:free';
+  static const String _fallbackAuto = 'openrouter/free';
 
   final List<ChatMessage> _chatHistory = [];
   final WatchAssistantService _watchAssistantService = WatchAssistantService();
 
-  String _modelName = modelFlashLite;
-  String _lastUsedModel = modelFlashLite;
+  String _modelName = modelPro;
+  String _lastUsedModel = modelPro;
   String _thinkingLevel = 'medium';
   String _customApiKey = '';
   int _activeThinkingJobs = 0;
@@ -81,7 +82,7 @@ class GeminiService with ChangeNotifier {
 
   void init(
     String modelName, [
-    String languageCode = 'en',
+    String languageCode = 'uk',
     String thinkingLevel = 'medium',
     String customApiKey = '',
   ]) {
@@ -210,9 +211,10 @@ class GeminiService with ChangeNotifier {
   }) async {
     final candidates = <String>[
       preferredModel,
-      modelFlashLite,
-      modelAuto,
-      modelErnie,
+      modelPro,
+      modelFast,
+      _fallbackParticle,
+      _fallbackAuto,
     ];
     final seen = <String>{};
     final chain = candidates.where((m) => seen.add(m)).toList();
@@ -232,7 +234,7 @@ class GeminiService with ChangeNotifier {
       } catch (e) {
         if (_wasStoppedByUser) rethrow;
         lastError = e;
-        debugPrint('Model $candidate failed, trying fallback: $e');
+        debugPrint('OpenRouter model $candidate failed, trying fallback: $e');
       }
     }
 
@@ -248,141 +250,13 @@ class GeminiService with ChangeNotifier {
     _activeHttpClient = client;
 
     try {
-      if (_isGeminiModel(modelName)) {
-        return await _callGeminiApi(client, modelName, history);
-      } else {
-        return await _callOpenRouterApi(client, modelName, history);
-      }
+      return await _callOpenRouterApi(client, modelName, history);
     } finally {
       if (_activeHttpClient == client) {
         _activeHttpClient = null;
       }
       client.close();
     }
-  }
-
-  bool _isGeminiModel(String modelName) {
-    return modelName == modelFlashLite ||
-        modelName == modelAuto ||
-        modelName == modelFlash37;
-  }
-
-  Future<String> _callGeminiApi(
-    http.Client client,
-    String modelName,
-    List<ChatMessage> history,
-  ) async {
-    final uri = Uri.parse(
-      '$geminiBaseUrl/$modelName:generateContent?key=$effectiveGeminiApiKey',
-    );
-
-    final contents = <Map<String, dynamic>>[];
-    for (final item in history) {
-      final role = item.role == 'model' ? 'model' : 'user';
-      final text = TextCleaner.cleanChat(item.content);
-      if (text.isEmpty) continue;
-
-      if (contents.isEmpty && role == 'model') {
-        continue;
-      }
-
-      if (contents.isNotEmpty && contents.last['role'] == role) {
-        final prevParts = contents.last['parts'] as List<dynamic>;
-        final prevText = (prevParts.first as Map)['text'] as String;
-        contents[contents.length - 1] = {
-          'role': role,
-          'parts': [
-            {'text': '$prevText\n$text'},
-          ],
-        };
-        continue;
-      }
-
-      contents.add({
-        'role': role,
-        'parts': [
-          {'text': text},
-        ],
-      });
-    }
-
-    if (contents.isEmpty) {
-      throw Exception('Empty prompt');
-    }
-
-    final thinkingBudget = switch (_thinkingLevel) {
-      'low' => 512,
-      'medium' => 1536,
-      'high' => 3072,
-      _ => 0,
-    };
-
-    Future<http.Response> sendReq({required bool includeThinking}) {
-      final generationConfig = <String, dynamic>{
-        'temperature': 0.7,
-        'maxOutputTokens': 1500,
-      };
-      if (includeThinking && thinkingBudget > 0) {
-        generationConfig['thinkingConfig'] = {'thinkingBudget': thinkingBudget};
-      }
-
-      final payload = <String, dynamic>{
-        'systemInstruction': {
-          'parts': [
-            {'text': autoLanguageInstruction},
-          ],
-        },
-        'contents': contents,
-        'generationConfig': generationConfig,
-      };
-
-      return client
-          .post(
-            uri,
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode(payload),
-          )
-          .timeout(_requestTimeout);
-    }
-
-    var response = await sendReq(includeThinking: true);
-    if (response.statusCode == 400 && thinkingBudget > 0) {
-      response = await sendReq(includeThinking: false);
-    }
-
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception(_extractApiError(response.body, response.statusCode));
-    }
-
-    final decoded = jsonDecode(response.body);
-    if (decoded is! Map<String, dynamic>) {
-      throw Exception('Invalid response format');
-    }
-
-    final candidates = decoded['candidates'] as List<dynamic>?;
-    if (candidates == null || candidates.isEmpty) {
-      throw Exception('No output generated');
-    }
-
-    final firstCandidate = candidates.first as Map<String, dynamic>;
-    final content = firstCandidate['content'] as Map<String, dynamic>?;
-    final parts = content?['parts'] as List<dynamic>?;
-
-    if (parts != null && parts.isNotEmpty) {
-      final textBuffer = StringBuffer();
-      for (final part in parts) {
-        if (part is Map) {
-          if (part['thought'] == true) continue;
-          if (part.containsKey('text') && part['text'] != null) {
-            textBuffer.write(part['text']);
-          }
-        }
-      }
-      final result = TextCleaner.cleanChat(textBuffer.toString());
-      if (result.isNotEmpty) return result;
-    }
-
-    throw Exception('Empty model response');
   }
 
   Future<String> _callOpenRouterApi(
@@ -401,7 +275,7 @@ class GeminiService with ChangeNotifier {
       'model': modelName,
       'messages': messages,
       'temperature': 0.7,
-      'max_tokens': 1000,
+      'max_tokens': 1400,
       'stream': false,
     };
 
@@ -410,19 +284,21 @@ class GeminiService with ChangeNotifier {
           uri,
           headers: {
             'Authorization': 'Bearer $openRouterApiKey',
-            'Content-Type': 'application/json',
+            'Content-Type': 'application/json; charset=utf-8',
             'HTTP-Referer': 'https://aiwatch.wearable.app',
             'X-Title': 'OleksandrAI Watch',
           },
-          body: jsonEncode(payload),
+          body: utf8.encode(jsonEncode(payload)),
         )
         .timeout(_requestTimeout);
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception(_extractApiError(response.body, response.statusCode));
+      throw Exception(
+        _extractApiError(utf8.decode(response.bodyBytes), response.statusCode),
+      );
     }
 
-    final decoded = jsonDecode(response.body);
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
     if (decoded is! Map<String, dynamic>) {
       throw Exception('Invalid API response format');
     }
@@ -439,15 +315,16 @@ class GeminiService with ChangeNotifier {
     }
 
     final content = TextCleaner.cleanChat(message['content']?.toString() ?? '');
-    final reasoning = TextCleaner.cleanChat(
-      message['reasoning_content']?.toString() ?? '',
-    );
-    final finalText = content.isNotEmpty ? content : reasoning;
+    if (content.isNotEmpty) return content;
 
-    if (finalText.isEmpty) {
-      throw Exception('Empty model response');
-    }
-    return finalText;
+    final reasoning = TextCleaner.cleanChat(
+      message['reasoning_content']?.toString() ??
+          message['reasoning']?.toString() ??
+          '',
+    );
+    if (reasoning.isNotEmpty) return reasoning;
+
+    throw Exception('Empty model response');
   }
 
   List<Map<String, String>> _buildApiMessages(List<ChatMessage> history) {
@@ -487,13 +364,12 @@ class GeminiService with ChangeNotifier {
   }
 
   String _resolveModelName(String modelName) {
-    if (modelName == modelFlashLite ||
-        modelName == modelAuto ||
-        modelName == modelFlash37 ||
-        modelName == modelErnie) {
+    if (modelName == modelUltra ||
+        modelName == modelPro ||
+        modelName == modelFast) {
       return modelName;
     }
-    return modelFlashLite;
+    return modelPro;
   }
 
   void loadHistoryFromSession(List<Map<String, String>> messages) {

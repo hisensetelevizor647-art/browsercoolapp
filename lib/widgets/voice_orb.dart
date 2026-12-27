@@ -92,34 +92,34 @@ class _VoiceOrbPainter extends CustomPainter {
   (Color primary, Color secondary, Color highlight) _palette() {
     return switch (state) {
       VoiceOrbState.listening => (
-          WatchTheme.cyanPrimary,
-          const Color(0xFF0EA5E9),
-          const Color(0xFFA5F3FC),
+          const Color(0xFFFFFFFF),
+          const Color(0xFFB8B8B8),
+          const Color(0xFFFFFFFF),
         ),
       VoiceOrbState.speaking => (
-          WatchTheme.emeraldAccent,
-          WatchTheme.cyanPrimary,
-          const Color(0xFFA7F3D0),
+          const Color(0xFFFFFFFF),
+          const Color(0xFFE5E5E5),
+          const Color(0xFFFFFFFF),
         ),
       VoiceOrbState.thinking || VoiceOrbState.connecting => (
-          WatchTheme.violetSecondary,
-          WatchTheme.cyanPrimary,
-          const Color(0xFFDDD6FE),
+          const Color(0xFFD4D4D4),
+          const Color(0xFF737373),
+          const Color(0xFFFFFFFF),
         ),
       VoiceOrbState.muted => (
-          const Color(0xFF475569),
-          const Color(0xFF334155),
-          const Color(0xFF94A3B8),
+          const Color(0xFF525252),
+          const Color(0xFF262626),
+          const Color(0xFF737373),
         ),
       VoiceOrbState.error => (
-          WatchTheme.coralAccent,
-          const Color(0xFFF97316),
-          const Color(0xFFFECDD3),
+          WatchTheme.dangerRed,
+          const Color(0xFF7F1D1D),
+          const Color(0xFFFECACA),
         ),
       VoiceOrbState.idle => (
-          WatchTheme.cyanPrimary,
-          WatchTheme.violetSecondary,
-          const Color(0xFFE0F2FE),
+          const Color(0xFFD4D4D4),
+          const Color(0xFF525252),
+          const Color(0xFFFFFFFF),
         ),
     };
   }
@@ -131,8 +131,8 @@ class _VoiceOrbPainter extends CustomPainter {
     final (c1, c2, cHi) = _palette();
 
     final energy = switch (state) {
-      VoiceOrbState.speaking => math.max(0.22, level),
-      VoiceOrbState.listening => math.max(0.10, level),
+      VoiceOrbState.speaking => math.max(0.24, level),
+      VoiceOrbState.listening => math.max(0.12, level),
       VoiceOrbState.thinking || VoiceOrbState.connecting => 0.18,
       VoiceOrbState.muted || VoiceOrbState.error => 0.04,
       VoiceOrbState.idle => 0.06,
@@ -150,12 +150,12 @@ class _VoiceOrbPainter extends CustomPainter {
     final breathe = 1.0 + math.sin(phase * 3) * 0.025 + energy * 0.14;
     final radius = minDim * 0.31 * breathe;
 
-    // 1. Atmospheric outer glow
+    // 1. Monochrome atmospheric outer halo
     final haloPaint = Paint()
       ..shader = RadialGradient(
         colors: [
-          c1.withValues(alpha: 0.32 + energy * 0.25),
-          c2.withValues(alpha: 0.14 + energy * 0.12),
+          c1.withValues(alpha: 0.24 + energy * 0.22),
+          c2.withValues(alpha: 0.10 + energy * 0.10),
           Colors.transparent,
         ],
         stops: const [0.25, 0.62, 1.0],
@@ -164,45 +164,44 @@ class _VoiceOrbPainter extends CustomPainter {
       );
     canvas.drawCircle(center, radius * 1.75, haloPaint);
 
-    // 2. Reactive pulse waves
+    // 2. Reactive pulse ripples
     if (state == VoiceOrbState.listening ||
         state == VoiceOrbState.speaking ||
         state == VoiceOrbState.connecting) {
       for (var i = 0; i < 2; i++) {
         final waveT = ((phase / (2 * math.pi)) * 1.6 + i * 0.5) % 1.0;
         final waveRadius = radius * (1.06 + waveT * (0.48 + energy * 0.32));
-        final waveAlpha = (1.0 - waveT) * (0.34 + energy * 0.28);
+        final waveAlpha = (1.0 - waveT) * (0.34 + energy * 0.24);
         canvas.drawCircle(
           center,
           waveRadius,
           Paint()
             ..color = (i == 0 ? c1 : c2).withValues(alpha: waveAlpha)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.6,
+            ..strokeWidth = 1.4,
         );
       }
     }
 
-    // 3. 3D Core Sphere base
+    // 3. 3D Core Sphere base (obsidian + platinum + specular white)
     final sphereRect = Rect.fromCircle(center: center, radius: radius);
     final coreShader = RadialGradient(
       center: const Alignment(-0.32, -0.36),
       radius: 1.05,
       colors: [
-        cHi.withValues(alpha: 0.92),
-        c1.withValues(alpha: 0.85),
-        c2.withValues(alpha: 0.82),
-        const Color(0xFF050814),
+        cHi.withValues(alpha: 0.96),
+        c1.withValues(alpha: 0.78),
+        c2.withValues(alpha: 0.55),
+        const Color(0xFF0A0A0A),
       ],
-      stops: const [0.0, 0.35, 0.72, 1.0],
+      stops: const [0.0, 0.30, 0.70, 1.0],
     ).createShader(sphereRect);
     canvas.drawCircle(center, radius, Paint()..shader = coreShader);
 
-    // Clip interior plasma & rotating meridians to sphere
     canvas.save();
     canvas.clipPath(Path()..addOval(sphereRect));
 
-    // Rotating inner plasma crescent
+    // Inner moving sheen
     final plasmaOffset = Offset(
       center.dx + math.cos(spin * 0.8) * radius * 0.28,
       center.dy + math.sin(spin * 0.8) * radius * 0.24,
@@ -213,8 +212,8 @@ class _VoiceOrbPainter extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: [
-            cHi.withValues(alpha: 0.36 + energy * 0.22),
-            c2.withValues(alpha: 0.14),
+            cHi.withValues(alpha: 0.30 + energy * 0.20),
+            c2.withValues(alpha: 0.10),
             Colors.transparent,
           ],
         ).createShader(
@@ -222,8 +221,8 @@ class _VoiceOrbPainter extends CustomPainter {
         ),
     );
 
-    // 4. Pseudo-3D rotating orbital meridians inside/around sphere
-    final ringCount = 5;
+    // 4. Pseudo-3D rotating orbital meridians
+    const ringCount = 5;
     for (var i = 0; i < ringCount; i++) {
       final angle = spin + (i * math.pi / ringCount);
       final tilt = 0.45 * math.sin(spin * 0.45 + i * 1.1);
@@ -240,38 +239,38 @@ class _VoiceOrbPainter extends CustomPainter {
         height: radius * 1.92,
       );
       final ringColor = (i.isEven ? cHi : c1).withValues(
-        alpha: (isFront ? 0.52 : 0.18) + energy * 0.22,
+        alpha: (isFront ? 0.56 : 0.18) + energy * 0.22,
       );
       canvas.drawOval(
         ovalRect,
         Paint()
           ..color = ringColor
           ..style = PaintingStyle.stroke
-          ..strokeWidth = (isFront ? 1.9 : 1.0) + energy * 0.8,
+          ..strokeWidth = (isFront ? 1.8 : 0.9) + energy * 0.8,
       );
       canvas.restore();
     }
 
-    // Specular glass highlight
+    // Specular highlight
     canvas.drawCircle(
       Offset(center.dx - radius * 0.34, center.dy - radius * 0.34),
-      radius * 0.24,
+      radius * 0.22,
       Paint()
         ..shader = RadialGradient(
           colors: [
-            Colors.white.withValues(alpha: 0.55),
+            Colors.white.withValues(alpha: 0.6),
             Colors.white.withValues(alpha: 0.0),
           ],
         ).createShader(
           Rect.fromCircle(
             center: Offset(center.dx - radius * 0.34, center.dy - radius * 0.34),
-            radius: radius * 0.24,
+            radius: radius * 0.22,
           ),
         ),
     );
     canvas.restore();
 
-    // 5. Outer tilted orbital ring (3D gyroscope ring)
+    // 5. Outer tilted gyroscope ring
     canvas.save();
     canvas.translate(center.dx, center.dy);
     canvas.rotate(math.sin(spin * 0.5) * 0.45 - 0.35);
@@ -279,23 +278,23 @@ class _VoiceOrbPainter extends CustomPainter {
       Rect.fromCenter(
         center: Offset.zero,
         width: radius * 2.48,
-        height: radius * (0.76 + energy * 0.25),
+        height: radius * (0.76 + energy * 0.24),
       ),
       Paint()
-        ..color = c1.withValues(alpha: 0.45 + energy * 0.25)
+        ..color = c1.withValues(alpha: 0.48 + energy * 0.24)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6,
+        ..strokeWidth = 1.4,
     );
     canvas.restore();
 
-    // 6. Crisp Fresnel edge rim
+    // 6. Edge rim
     canvas.drawCircle(
       center,
       radius,
       Paint()
-        ..color = cHi.withValues(alpha: 0.38 + energy * 0.22)
+        ..color = cHi.withValues(alpha: 0.42 + energy * 0.22)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.3,
+        ..strokeWidth = 1.2,
     );
   }
 

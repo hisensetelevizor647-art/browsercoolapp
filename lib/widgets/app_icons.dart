@@ -31,8 +31,7 @@ class AppIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primary = color ?? Theme.of(context).colorScheme.onSurface;
-    final secondary =
-        secondaryColor ?? Theme.of(context).colorScheme.primary;
+    final secondary = secondaryColor ?? primary.withValues(alpha: 0.58);
     return SizedBox(
       width: size,
       height: size,

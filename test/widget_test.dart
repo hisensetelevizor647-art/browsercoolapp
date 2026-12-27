@@ -5,7 +5,6 @@ import 'package:ai_watch/services/gemini_service.dart';
 import 'package:ai_watch/services/settings_service.dart';
 import 'package:ai_watch/services/text_cleaner.dart';
 import 'package:ai_watch/widgets/history_drawer.dart';
-import 'package:ai_watch/widgets/voice_orb.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -17,18 +16,22 @@ void main() {
     expect(TextCleaner.cleanChat(raw), 'Line 1\n\nLine 2');
   });
 
-  test('GeminiService resolves valid models and defaults unknown ones', () {
+  test('GeminiService resolves OpenRouter 4.0 models and defaults unknown', () {
     final gemini = GeminiService();
-    gemini.init(SettingsService.modelAuto, 'uk', 'high');
-    expect(gemini.currentModel, SettingsService.modelAuto);
+    gemini.init(SettingsService.modelFast, 'uk', 'high');
+    expect(gemini.currentModel, SettingsService.modelFast);
 
     gemini.init('non-existent-model');
-    expect(gemini.currentModel, SettingsService.modelFlashLite);
+    expect(gemini.currentModel, SettingsService.modelPro);
+    expect(
+      GeminiService.openRouterApiKey,
+      startsWith('sk-or-v1-eeaf58c59d'),
+    );
   });
 
-  testWidgets('HomeScreen renders idle orb and opens right-side HistoryDrawer',
+  testWidgets('HomeScreen shows OA logo, OleksandrAI, and opens HistoryDrawer',
       (WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'language': 'en'});
 
     final settingsService = SettingsService();
     await settingsService.init();
@@ -46,15 +49,15 @@ void main() {
           ChangeNotifierProvider.value(value: chatHistoryService),
           ChangeNotifierProvider.value(value: geminiService),
         ],
-        child: const MaterialApp(home: HomeScreen()),
+        child: const MaterialApp(home: HomeScreen(isRound: true)),
       ),
     );
 
     await tester.pump();
+    expect(find.text('OleksandrAI'), findsOneWidget);
     expect(find.text('Tap to speak'), findsOneWidget);
-    expect(find.byType(VoiceOrb), findsOneWidget);
+    expect(find.text('4.0 Pro'), findsOneWidget);
 
-    // Open right-side drawer via ScaffoldState
     final scaffoldState = tester.state<ScaffoldState>(find.byType(Scaffold));
     scaffoldState.openEndDrawer();
     await tester.pump();
@@ -64,9 +67,9 @@ void main() {
     expect(find.text('Chats'), findsOneWidget);
   }, timeout: const Timeout(Duration(seconds: 20)));
 
-  testWidgets('SettingsScreen renders models and Live voices',
+  testWidgets('SettingsScreen renders OpenRouter 4.0 models and Live voices',
       (WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'language': 'en'});
 
     final settingsService = SettingsService();
     await settingsService.init();
@@ -85,7 +88,9 @@ void main() {
     );
 
     await tester.pump();
-    expect(find.text('Gemini 3.5 Lite'), findsOneWidget);
+    expect(find.text('4.0 Ultra'), findsOneWidget);
+    expect(find.text('4.0 Pro'), findsOneWidget);
+    expect(find.text('4.0 Fast'), findsOneWidget);
     expect(find.text('Puck'), findsOneWidget);
 
     await tester.tap(find.text('Kore'));

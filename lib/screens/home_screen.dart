@@ -144,7 +144,7 @@ class _HomeScreenState extends State<HomeScreen> {
           opacity: CurvedAnimation(parent: anim, curve: Curves.easeInOut),
           child: child,
         ),
-        transitionDuration: const Duration(milliseconds: 240),
+        transitionDuration: const Duration(milliseconds: 220),
       ),
     );
   }
@@ -222,7 +222,6 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
 
     if (!sttAvailable) {
-      // Native Android RecognizerIntent fallback for Wear OS watches
       final nativeText = await _watchAssistant.startSystemVoiceInput(
         locale: l10n.speechLocale,
         prompt: l10n.listening,
@@ -329,7 +328,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   avatar: AppIcon(
                     AppIconType.speaker,
                     size: 14,
-                    color: theme.colorScheme.primary,
+                    color: theme.colorScheme.onSurface,
                   ),
                   label: Text(l10n.speak, style: const TextStyle(fontSize: 11)),
                   onPressed: () async {
@@ -342,7 +341,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   avatar: Icon(
                     Icons.copy_rounded,
                     size: 14,
-                    color: theme.colorScheme.primary,
+                    color: theme.colorScheme.onSurface,
                   ),
                   label: Text(l10n.copy, style: const TextStyle(fontSize: 11)),
                   onPressed: () async {
@@ -362,7 +361,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     avatar: Icon(
                       Icons.refresh_rounded,
                       size: 14,
-                      color: theme.colorScheme.secondary,
+                      color: theme.colorScheme.onSurface,
                     ),
                     label: Text(
                       l10n.regenerate,
@@ -412,7 +411,7 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (ctx) {
         return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: SettingsService.availableModels.map((m) {
@@ -422,13 +421,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 return ListTile(
                   dense: true,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   leading: Icon(
                     selected
                         ? Icons.radio_button_checked_rounded
                         : Icons.radio_button_off_rounded,
-                    size: 18,
+                    size: 16,
                     color: selected
                         ? theme.colorScheme.primary
                         : theme.colorScheme.onSurfaceVariant,
@@ -439,6 +438,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       fontSize: 13,
                       fontWeight:
                           selected ? FontWeight.w700 : FontWeight.w500,
+                      color: theme.colorScheme.onSurface,
                     ),
                   ),
                   onTap: () {
@@ -489,13 +489,13 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           body: Stack(
             children: [
-              // AMOLED / Theme gradient backdrop
+              // Monochrome background
               Positioned.fill(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
                       colors: WatchTheme.getGradientColors(
                         settings.backgroundTheme,
                         isDark,
@@ -508,15 +508,16 @@ class _HomeScreenState extends State<HomeScreen> {
               SafeArea(
                 child: Column(
                   children: [
-                    // Top Bar
                     _buildTopBar(theme, settings, layout),
-
-                    // Main Chat / Empty Orb Area
                     Expanded(
-                      child: _buildChatBody(theme, gemini, settings, l10n, layout),
+                      child: _buildChatBody(
+                        theme,
+                        gemini,
+                        settings,
+                        l10n,
+                        layout,
+                      ),
                     ),
-
-                    // Bottom Controls: Phone Composer OR Watch 3-Button Dock
                     if (layout.isPhone)
                       _buildPhoneComposer(theme, gemini, l10n)
                     else
@@ -525,7 +526,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
 
-              // Right-edge swipe pill hint
+              // Subtle right-edge swipe pill for History Drawer
               Positioned(
                 right: 2,
                 top: 0,
@@ -534,18 +535,19 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: GestureDetector(
                     onTap: () => _scaffoldKey.currentState?.openEndDrawer(),
                     child: Container(
-                      width: 4,
-                      height: 36,
+                      width: 3,
+                      height: layout.isWatch ? 28 : 42,
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.primary.withValues(alpha: 0.45),
-                        borderRadius: BorderRadius.circular(4),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.38,
+                        ),
+                        borderRadius: BorderRadius.circular(3),
                       ),
                     ),
                   ),
                 ),
               ),
 
-              // Dictation live overlay
               if (_isDictating) _buildDictationOverlay(theme, l10n, layout),
             ],
           ),
@@ -559,21 +561,18 @@ class _HomeScreenState extends State<HomeScreen> {
     SettingsService settings,
     DeviceLayout layout,
   ) {
-    final accent = theme.colorScheme.primary;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        layout.horizontalPadding,
-        layout.isWatch ? 6 : 8,
-        layout.horizontalPadding,
-        4,
-      ),
-      child: Row(
-        children: [
-          InkWell(
+    final onSurface = theme.colorScheme.onSurface;
+
+    if (layout.isRound) {
+      // Round Wear OS guideline: single narrow centered pill inside top safe arc.
+      return Padding(
+        padding: EdgeInsets.only(top: layout.topArcPadding, bottom: 2),
+        child: Center(
+          child: InkWell(
             onTap: _showQuickModelPicker,
             borderRadius: BorderRadius.circular(16),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
               decoration: BoxDecoration(
                 color: theme.colorScheme.surfaceContainer,
                 borderRadius: BorderRadius.circular(16),
@@ -582,15 +581,81 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  AppIcon(AppIconType.modelSpark, size: 12, color: accent),
-                  const SizedBox(width: 5),
+                  Text(
+                    settings.modelDisplayName,
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w600,
+                      color: onSurface,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 12,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        layout.horizontalPadding,
+        layout.isWatch ? 6 : 10,
+        layout.horizontalPadding,
+        6,
+      ),
+      child: Row(
+        children: [
+          if (layout.isPhone) ...[
+            Container(
+              width: 28,
+              height: 28,
+              padding: const EdgeInsets.all(4),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+              ),
+              child: ClipOval(
+                child: Image.asset(
+                  'assets/icon/app_icon.png',
+                  fit: BoxFit.contain,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+          InkWell(
+            onTap: _showQuickModelPicker,
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainer,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: theme.colorScheme.outline),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
                   Text(
                     settings.modelDisplayName,
                     style: TextStyle(
                       fontSize: layout.isWatch ? 10 : 12,
                       fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurface,
+                      color: onSurface,
                     ),
+                  ),
+                  const SizedBox(width: 3),
+                  Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 13,
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ],
               ),
@@ -599,30 +664,22 @@ class _HomeScreenState extends State<HomeScreen> {
           const Spacer(),
           _TopIconButton(
             onTap: _startNewChat,
-            child: AppIcon(
-              AppIconType.newChat,
-              size: 15,
-              color: theme.colorScheme.onSurface,
-            ),
+            child: AppIcon(AppIconType.newChat, size: 14, color: onSurface),
           ),
           const SizedBox(width: 6),
           _TopIconButton(
             onTap: () => _scaffoldKey.currentState?.openEndDrawer(),
             child: AppIcon(
               AppIconType.historyPanel,
-              size: 15,
-              color: accent,
+              size: 14,
+              color: onSurface,
             ),
           ),
           if (layout.isPhone) ...[
             const SizedBox(width: 6),
             _TopIconButton(
               onTap: _openSettings,
-              child: AppIcon(
-                AppIconType.settings,
-                size: 15,
-                color: theme.colorScheme.onSurface,
-              ),
+              child: AppIcon(AppIconType.settings, size: 14, color: onSurface),
             ),
           ],
         ],
@@ -637,64 +694,88 @@ class _HomeScreenState extends State<HomeScreen> {
     AppLocalizer l10n,
     DeviceLayout layout,
   ) {
+    final onSurface = theme.colorScheme.onSurface;
+    final logoSize = layout.isPhone ? 74.0 : 54.0;
+
     if (gemini.chatHistory.isEmpty && !gemini.isLoading) {
       return Center(
-        child: SingleChildScrollView(
+        child: Padding(
           padding: EdgeInsets.symmetric(horizontal: layout.horizontalPadding),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              VoiceOrb(
-                state: VoiceOrbState.idle,
-                size: layout.isPhone ? 130 : 88,
+              // Signature OleksandrAI OA logo
+              GestureDetector(
                 onTap: _openVoiceLiveMode,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                l10n.tapToSpeak,
-                style: TextStyle(
-                  fontSize: layout.isPhone ? 14 : 11,
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
+                child: Container(
+                  width: logoSize,
+                  height: logoSize,
+                  padding: EdgeInsets.all(logoSize * 0.16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: theme.colorScheme.outline.withValues(alpha: 0.45),
+                      width: 1,
+                    ),
+                  ),
+                  child: ClipOval(
+                    child: Image.asset(
+                      'assets/icon/app_icon.png',
+                      fit: BoxFit.contain,
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                alignment: WrapAlignment.center,
-                children: (layout.isPhone
-                        ? l10n.quickPrompts
-                        : l10n.quickPrompts.take(2))
-                    .map((prompt) {
-                  return InkWell(
-                    onTap: () => _sendMessage(prompt),
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainer,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: theme.colorScheme.outline),
-                      ),
-                      child: Text(
-                        prompt,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: layout.isPhone ? 12 : 10,
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.85,
-                          ),
+              SizedBox(height: layout.isPhone ? 12 : 7),
+              Text(
+                'OleksandrAI',
+                style: TextStyle(
+                  fontSize: layout.isPhone ? 18 : 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.3,
+                  color: onSurface,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                l10n.tapToSpeak,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: layout.isPhone ? 13 : 9.5,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              if (layout.isPhone) ...[
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: l10n.quickPrompts.map((prompt) {
+                    return InkWell(
+                      onTap: () => _sendMessage(prompt),
+                      borderRadius: BorderRadius.circular(18),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surfaceContainer,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: theme.colorScheme.outline),
+                        ),
+                        child: Text(
+                          prompt,
+                          style: TextStyle(fontSize: 12, color: onSurface),
                         ),
                       ),
-                    ),
-                  );
-                }).toList(),
-              ),
+                    );
+                  }).toList(),
+                ),
+              ],
             ],
           ),
         ),
@@ -708,45 +789,43 @@ class _HomeScreenState extends State<HomeScreen> {
         controller: _chatScrollController,
         padding: EdgeInsets.fromLTRB(
           layout.horizontalPadding,
-          6,
+          layout.isRound ? 6 : 8,
           layout.horizontalPadding,
-          12,
+          layout.isRound ? 10 : 14,
         ),
         itemCount: gemini.chatHistory.length + (gemini.isLoading ? 1 : 0),
         itemBuilder: (context, index) {
           if (index == gemini.chatHistory.length) {
             return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.symmetric(vertical: 6),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
+                    horizontal: 10,
+                    vertical: 7,
                   ),
                   decoration: BoxDecoration(
                     color: theme.colorScheme.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: theme.colorScheme.primary.withValues(alpha: 0.4),
-                    ),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: theme.colorScheme.outline),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       SizedBox(
-                        width: 14,
-                        height: 14,
+                        width: 12,
+                        height: 12,
                         child: CircularProgressIndicator(
-                          strokeWidth: 2,
+                          strokeWidth: 1.8,
                           color: theme.colorScheme.primary,
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 7),
                       Text(
                         l10n.thinkingForSeconds(gemini.thinkingSeconds),
                         style: TextStyle(
-                          fontSize: layout.isPhone ? 12 : 10,
+                          fontSize: layout.isPhone ? 12 : 9.5,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
@@ -770,40 +849,35 @@ class _HomeScreenState extends State<HomeScreen> {
                   : () => _showMessageActions(msg, isLastModel),
               onLongPress: () => _showMessageActions(msg, isLastModel),
               child: Container(
-                margin: const EdgeInsets.symmetric(vertical: 4),
+                margin: const EdgeInsets.symmetric(vertical: 3),
                 padding: EdgeInsets.symmetric(
-                  horizontal: layout.isPhone ? 14 : 11,
-                  vertical: layout.isPhone ? 10 : 8,
+                  horizontal: layout.isPhone ? 14 : 10,
+                  vertical: layout.isPhone ? 10 : 7,
                 ),
                 constraints: BoxConstraints(
-                  maxWidth: layout.width * (layout.isPhone ? 0.78 : 0.84),
+                  maxWidth: layout.width * (layout.isPhone ? 0.78 : 0.78),
                 ),
                 decoration: BoxDecoration(
-                  gradient: isUser
-                      ? LinearGradient(
-                          colors: [
-                            theme.colorScheme.primary,
-                            theme.colorScheme.secondary,
-                          ],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        )
-                      : null,
-                  color: isUser ? null : theme.colorScheme.surface,
+                  color: isUser
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.surface,
                   borderRadius: BorderRadius.only(
-                    topLeft: const Radius.circular(16),
-                    topRight: const Radius.circular(16),
-                    bottomLeft: Radius.circular(isUser ? 16 : 4),
-                    bottomRight: Radius.circular(isUser ? 4 : 16),
+                    topLeft: const Radius.circular(14),
+                    topRight: const Radius.circular(14),
+                    bottomLeft: Radius.circular(isUser ? 14 : 4),
+                    bottomRight: Radius.circular(isUser ? 4 : 14),
                   ),
                   border: isUser
                       ? null
-                      : Border.all(color: theme.colorScheme.outline),
+                      : Border.all(
+                          color: theme.colorScheme.outline,
+                          width: 0.9,
+                        ),
                 ),
                 child: Text(
                   msg.content,
                   style: TextStyle(
-                    fontSize: layout.isPhone ? 14 : 11.5,
+                    fontSize: layout.isPhone ? 14 : 11,
                     height: 1.32,
                     color: isUser
                         ? theme.colorScheme.onPrimary
@@ -823,87 +897,80 @@ class _HomeScreenState extends State<HomeScreen> {
     GeminiService gemini,
     DeviceLayout layout,
   ) {
-    final accent = theme.colorScheme.primary;
-    final secondary = theme.colorScheme.secondary;
+    final primary = theme.colorScheme.primary;
+    final onPrimary = theme.colorScheme.onPrimary;
+    final onSurface = theme.colorScheme.onSurface;
+    final sideSize = layout.isRound ? 36.0 : 38.0;
+    final micSize = layout.isRound ? 46.0 : 48.0;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        layout.horizontalPadding,
-        4,
-        layout.horizontalPadding,
-        layout.isRound ? 14 : 8,
+      padding: EdgeInsets.only(
+        top: 4,
+        bottom: layout.bottomArcPadding,
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          // 1. Live Voice Mode button (Orb icon)
+          // 1. Live Voice Mode button (Orb)
           Material(
-            color: Colors.transparent,
+            color: theme.colorScheme.surfaceContainer,
+            shape: CircleBorder(
+              side: BorderSide(color: theme.colorScheme.outline),
+            ),
             child: InkWell(
               onTap: _openVoiceLiveMode,
               customBorder: const CircleBorder(),
-              child: Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    colors: [
-                      accent.withValues(alpha: 0.24),
-                      secondary.withValues(alpha: 0.24),
-                    ],
-                  ),
-                  border: Border.all(color: accent.withValues(alpha: 0.7)),
-                ),
+              child: SizedBox(
+                width: sideSize,
+                height: sideSize,
                 child: Center(
                   child: AppIcon(
                     AppIconType.voiceOrb,
-                    size: 20,
-                    color: accent,
-                    secondaryColor: secondary,
+                    size: 17,
+                    color: onSurface,
+                    secondaryColor: onSurface.withValues(alpha: 0.55),
                   ),
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 14),
-          // 2. Simple Mic Dictation Hero button
+          const SizedBox(width: 10),
+          // 2. Simple Mic Dictation (solid white/black hero button)
           Material(
-            color: accent,
+            color: primary,
             shape: const CircleBorder(),
-            elevation: 3,
             child: InkWell(
               onTap: _startDictation,
               customBorder: const CircleBorder(),
               child: SizedBox(
-                width: 52,
-                height: 52,
+                width: micSize,
+                height: micSize,
                 child: Center(
                   child: AppIcon(
                     AppIconType.micWave,
-                    size: 24,
-                    color: theme.colorScheme.onPrimary,
+                    size: 21,
+                    color: onPrimary,
                   ),
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 14),
-          // 3. Keyboard or Stop Generation button
+          const SizedBox(width: 10),
+          // 3. Keyboard or Stop button
           if (gemini.isLoading)
             Material(
-              color: WatchTheme.coralAccent,
+              color: WatchTheme.dangerRed,
               shape: const CircleBorder(),
               child: InkWell(
                 onTap: gemini.stopGeneration,
                 customBorder: const CircleBorder(),
-                child: const SizedBox(
-                  width: 42,
-                  height: 42,
-                  child: Center(
+                child: SizedBox(
+                  width: sideSize,
+                  height: sideSize,
+                  child: const Center(
                     child: AppIcon(
                       AppIconType.stop,
-                      size: 16,
+                      size: 14,
                       color: Colors.white,
                     ),
                   ),
@@ -920,13 +987,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 onTap: _openWatchKeyboardInput,
                 customBorder: const CircleBorder(),
                 child: SizedBox(
-                  width: 42,
-                  height: 42,
+                  width: sideSize,
+                  height: sideSize,
                   child: Center(
                     child: AppIcon(
                       AppIconType.keyboard,
-                      size: 19,
-                      color: theme.colorScheme.onSurface,
+                      size: 16,
+                      color: onSurface,
                     ),
                   ),
                 ),
@@ -942,46 +1009,41 @@ class _HomeScreenState extends State<HomeScreen> {
     GeminiService gemini,
     AppLocalizer l10n,
   ) {
-    final accent = theme.colorScheme.primary;
-    final secondary = theme.colorScheme.secondary;
+    final primary = theme.colorScheme.primary;
+    final onPrimary = theme.colorScheme.onPrimary;
+    final onSurface = theme.colorScheme.onSurface;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface.withValues(alpha: 0.92),
+        color: theme.scaffoldBackgroundColor,
         border: Border(top: BorderSide(color: theme.colorScheme.outline)),
       ),
       child: Row(
         children: [
-          // Live Voice Mode Orb button
-          InkWell(
-            onTap: _openVoiceLiveMode,
-            borderRadius: BorderRadius.circular(22),
-            child: Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  colors: [
-                    accent.withValues(alpha: 0.22),
-                    secondary.withValues(alpha: 0.22),
-                  ],
-                ),
-                border: Border.all(color: accent.withValues(alpha: 0.6)),
-              ),
-              child: Center(
-                child: AppIcon(
-                  AppIconType.voiceOrb,
-                  size: 20,
-                  color: accent,
-                  secondaryColor: secondary,
+          Material(
+            color: theme.colorScheme.surfaceContainer,
+            shape: CircleBorder(
+              side: BorderSide(color: theme.colorScheme.outline),
+            ),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: _openVoiceLiveMode,
+              child: SizedBox(
+                width: 42,
+                height: 42,
+                child: Center(
+                  child: AppIcon(
+                    AppIconType.voiceOrb,
+                    size: 19,
+                    color: onSurface,
+                    secondaryColor: onSurface.withValues(alpha: 0.5),
+                  ),
                 ),
               ),
             ),
           ),
           const SizedBox(width: 8),
-          // Text Input
           Expanded(
             child: TextField(
               controller: _phoneInputController,
@@ -1000,16 +1062,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   icon: AppIcon(
                     AppIconType.micWave,
                     size: 18,
-                    color: accent,
+                    color: onSurface,
                   ),
                 ),
               ),
             ),
           ),
           const SizedBox(width: 8),
-          // Send / Stop
           Material(
-            color: gemini.isLoading ? WatchTheme.coralAccent : accent,
+            color: gemini.isLoading ? WatchTheme.dangerRed : primary,
             shape: const CircleBorder(),
             child: InkWell(
               customBorder: const CircleBorder(),
@@ -1023,9 +1084,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: AppIcon(
                     gemini.isLoading ? AppIconType.stop : AppIconType.send,
                     size: 17,
-                    color: gemini.isLoading
-                        ? Colors.white
-                        : theme.colorScheme.onPrimary,
+                    color: gemini.isLoading ? Colors.white : onPrimary,
                   ),
                 ),
               ),
@@ -1046,79 +1105,76 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Positioned.fill(
       child: Container(
-        color: Colors.black.withValues(alpha: 0.88),
+        color: Colors.black.withValues(alpha: 0.92),
         padding: EdgeInsets.symmetric(horizontal: layout.horizontalPadding),
         child: SafeArea(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: WatchTheme.coralAccent.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: WatchTheme.coralAccent.withValues(alpha: 0.6),
-                  ),
-                ),
-                child: Text(
-                  '${l10n.dictate}  $m:$s',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: WatchTheme.coralAccent,
-                  ),
+              Text(
+                '${l10n.dictate}  $m:$s',
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: WatchTheme.dangerRed,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
               VoiceOrb(
                 state: VoiceOrbState.listening,
                 level: _dictationSoundLevel,
-                size: layout.isPhone ? 120 : 84,
+                size: layout.isPhone ? 120 : 78,
                 onTap: _finishDictation,
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
               Text(
                 _dictatedText.isEmpty ? l10n.listening : _dictatedText,
-                maxLines: 3,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: layout.isPhone ? 15 : 12,
-                  color: theme.colorScheme.onSurface,
+                  fontSize: layout.isPhone ? 14 : 11,
+                  color: Colors.white,
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   OutlinedButton(
                     onPressed: _cancelDictation,
                     style: OutlinedButton.styleFrom(
-                      side: BorderSide(color: theme.colorScheme.outline),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      side: const BorderSide(color: Color(0xFF404040)),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(18),
                       ),
                     ),
                     child: Text(
                       l10n.cancel,
-                      style: const TextStyle(fontSize: 11),
+                      style: const TextStyle(fontSize: 10, color: Colors.white),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   FilledButton(
                     onPressed: _finishDictation,
                     style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(18),
                       ),
                     ),
                     child: Text(
                       l10n.send,
-                      style: const TextStyle(fontSize: 11),
+                      style: const TextStyle(fontSize: 10),
                     ),
                   ),
                 ],
@@ -1149,8 +1205,8 @@ class _TopIconButton extends StatelessWidget {
         customBorder: const CircleBorder(),
         onTap: onTap,
         child: SizedBox(
-          width: 32,
-          height: 32,
+          width: 30,
+          height: 30,
           child: Center(child: child),
         ),
       ),

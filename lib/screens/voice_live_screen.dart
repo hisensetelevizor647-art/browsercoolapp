@@ -179,274 +179,304 @@ class _VoiceLiveScreenState extends State<VoiceLiveScreen> {
     }
   }
 
+  String _latestCaption(GeminiLiveService live) {
+    if (live.pendingAiTranscript.trim().isNotEmpty) {
+      return live.pendingAiTranscript.trim();
+    }
+    if (live.pendingUserTranscript.trim().isNotEmpty) {
+      return live.pendingUserTranscript.trim();
+    }
+    if (live.transcripts.isNotEmpty) {
+      return live.transcripts.last.text;
+    }
+    return '';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final layout = DeviceLayout.of(context, isRoundWatch: widget.isRound);
     final settings = Provider.of<SettingsService>(context);
     final l10n = AppLocalizer.fromCode(settings.language);
-    final isDark = theme.brightness == Brightness.dark;
 
     return ChangeNotifierProvider.value(
       value: _liveService,
       child: Consumer<GeminiLiveService>(
         builder: (context, live, _) {
           final orbState = _mapOrbState(live.state);
-          final orbSize = layout.isPhone ? 210.0 : (layout.isRound ? 124.0 : 132.0);
-          final statusColor = switch (live.state) {
-            LiveSessionState.speaking => WatchTheme.emeraldAccent,
-            LiveSessionState.listening =>
-              live.isMicMuted ? theme.colorScheme.onSurfaceVariant : WatchTheme.cyanPrimary,
-            LiveSessionState.thinking ||
-            LiveSessionState.connecting =>
-              WatchTheme.violetSecondary,
-            LiveSessionState.error => WatchTheme.coralAccent,
-            LiveSessionState.disconnected => theme.colorScheme.onSurfaceVariant,
-          };
+          final orbSize = layout.isPhone ? 200.0 : (layout.isRound ? 96.0 : 112.0);
+          final isError = live.state == LiveSessionState.error;
+          final statusColor =
+              isError ? WatchTheme.dangerRed : Colors.white;
+          final caption = _latestCaption(live);
 
           return Scaffold(
             backgroundColor: Colors.black,
-            body: Stack(
-              children: [
-                Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: WatchTheme.getGradientColors(
-                          settings.backgroundTheme,
-                          isDark,
-                        ),
-                      ),
-                    ),
-                  ),
+            body: SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  layout.horizontalPadding,
+                  layout.topArcPadding,
+                  layout.horizontalPadding,
+                  layout.bottomArcPadding,
                 ),
-                SafeArea(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      layout.horizontalPadding,
-                      layout.topPadding,
-                      layout.horizontalPadding,
-                      layout.bottomPadding,
-                    ),
-                    child: Column(
-                      children: [
-                        // Top Bar
-                        Row(
-                          children: [
-                            Container(
+                child: Column(
+                  children: [
+                    // Centered top pill on round watches; split bar on phones
+                    if (layout.isRound)
+                      Center(
+                        child: InkWell(
+                          onTap: _showVoicePicker,
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF141414),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: const Color(0xFF2C2C2C),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 5,
+                                  height: 5,
+                                  decoration: BoxDecoration(
+                                    color: statusColor,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'LIVE · ${settings.liveVoice}',
+                                  style: const TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF141414),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: const Color(0xFF2C2C2C),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: statusColor,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                const Text(
+                                  'LIVE',
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.2,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Spacer(),
+                          InkWell(
+                            onTap: _showVoicePicker,
+                            borderRadius: BorderRadius.circular(14),
+                            child: Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
+                                horizontal: 9,
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: statusColor.withValues(alpha: 0.14),
+                                color: const Color(0xFF141414),
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
-                                  color: statusColor.withValues(alpha: 0.45),
+                                  color: const Color(0xFF2C2C2C),
                                 ),
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    width: 6,
-                                    height: 6,
-                                    decoration: BoxDecoration(
-                                      color: statusColor,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    'LIVE',
-                                    style: TextStyle(
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: 1.2,
-                                      color: statusColor,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const Spacer(),
-                            InkWell(
-                              onTap: _showVoicePicker,
-                              borderRadius: BorderRadius.circular(14),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.surfaceContainer,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: theme.colorScheme.outline,
-                                  ),
-                                ),
-                                child: Text(
-                                  settings.liveVoice,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                    color: theme.colorScheme.onSurface,
-                                  ),
+                              child: Text(
+                                settings.liveVoice,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white,
                                 ),
                               ),
                             ),
-                            if (!layout.isWatch) ...[
-                              const SizedBox(width: 6),
-                              IconButton(
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(
-                                  minWidth: 30,
-                                  minHeight: 30,
-                                ),
-                                onPressed: () => setState(
-                                  () => _showTranscript = !_showTranscript,
-                                ),
-                                icon: Icon(
-                                  _showTranscript
-                                      ? Icons.subtitles_rounded
-                                      : Icons.subtitles_off_rounded,
-                                  size: 16,
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
+                          ),
+                          if (layout.isPhone) ...[
+                            const SizedBox(width: 6),
+                            IconButton(
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 30,
+                                minHeight: 30,
                               ),
-                            ],
+                              onPressed: () => setState(
+                                () => _showTranscript = !_showTranscript,
+                              ),
+                              icon: Icon(
+                                _showTranscript
+                                    ? Icons.subtitles_rounded
+                                    : Icons.subtitles_off_rounded,
+                                size: 16,
+                                color: const Color(0xFF9E9E9E),
+                              ),
+                            ),
                           ],
-                        ),
-
-                        // Center 3D Rotating Orb + Status
-                        Expanded(
-                          flex: layout.isPhone ? 5 : 4,
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              VoiceOrb(
-                                state: orbState,
-                                level: live.activeLevel,
-                                size: orbSize,
-                                onTap: () {
-                                  if (live.state == LiveSessionState.speaking) {
-                                    live.interrupt();
-                                  } else if (live.state ==
-                                          LiveSessionState.error ||
-                                      live.state ==
-                                          LiveSessionState.disconnected) {
-                                    _startLiveSession();
-                                  }
-                                },
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                _statusLabel(l10n, live.state),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: layout.isPhone ? 13 : 10,
-                                  fontWeight: FontWeight.w500,
-                                  color: statusColor,
-                                ),
-                              ),
-                              if (live.state == LiveSessionState.speaking)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 2),
-                                  child: Text(
-                                    l10n.tapOrbToInterrupt,
-                                    style: TextStyle(
-                                      fontSize: 9,
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-
-                        // Live Transcript Card
-                        if (_showTranscript) ...[
-                          _buildTranscriptCard(
-                            theme,
-                            l10n,
-                            live,
-                            height: layout.isPhone ? 150 : 66,
-                          ),
-                          const SizedBox(height: 8),
                         ],
+                      ),
 
-                        // Bottom Controls
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: [
-                            _LiveActionCircle(
-                              size: layout.isPhone ? 50 : 40,
-                              color: WatchTheme.coralAccent,
-                              filled: true,
-                              onTap: () async {
-                                await _liveService.disconnect();
-                                if (context.mounted) {
-                                  Navigator.of(context).pop();
-                                }
-                              },
-                              child: const Icon(
-                                Icons.call_end_rounded,
-                                size: 20,
-                                color: Colors.white,
-                              ),
+                    // Center 3D Monochrome Rotating Orb + Status
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          VoiceOrb(
+                            state: orbState,
+                            level: live.activeLevel,
+                            size: orbSize,
+                            onTap: () {
+                              if (live.state == LiveSessionState.speaking) {
+                                live.interrupt();
+                              } else if (live.state ==
+                                      LiveSessionState.error ||
+                                  live.state ==
+                                      LiveSessionState.disconnected) {
+                                _startLiveSession();
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _statusLabel(l10n, live.state),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: layout.isPhone ? 13 : 9.5,
+                              fontWeight: FontWeight.w600,
+                              color: statusColor.withValues(alpha: 0.9),
                             ),
-                            _LiveActionCircle(
-                              size: layout.isPhone ? 52 : 42,
-                              color: live.isMicMuted
-                                  ? WatchTheme.coralAccent
-                                  : WatchTheme.cyanPrimary,
-                              filled: !live.isMicMuted,
-                              onTap: live.toggleMicMute,
-                              child: AppIcon(
-                                AppIconType.micWave,
-                                size: 18,
-                                color: live.isMicMuted
-                                    ? WatchTheme.coralAccent
-                                    : Colors.black,
-                              ),
-                            ),
-                            _LiveActionCircle(
-                              size: layout.isPhone ? 50 : 40,
-                              color: live.isSpeakerMuted
-                                  ? theme.colorScheme.onSurfaceVariant
-                                  : theme.colorScheme.onSurface,
-                              filled: false,
-                              onTap: live.toggleSpeakerMute,
-                              child: AppIcon(
-                                AppIconType.speaker,
-                                size: 17,
-                                color: live.isSpeakerMuted
-                                    ? WatchTheme.coralAccent
-                                    : theme.colorScheme.onSurface,
-                              ),
-                            ),
-                            _LiveActionCircle(
-                              size: layout.isPhone ? 50 : 40,
-                              color: theme.colorScheme.onSurface,
-                              filled: false,
-                              onTap: () => _sendTextPrompt(layout.isWatch),
-                              child: AppIcon(
-                                AppIconType.keyboard,
-                                size: 17,
-                                color: theme.colorScheme.onSurface,
+                          ),
+                          if (layout.isWatch && caption.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              caption,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 9,
+                                color: Color(0xFF9E9E9E),
                               ),
                             ),
                           ],
+                        ],
+                      ),
+                    ),
+
+                    // Full transcript card on phones only (keeps round watch uncluttered!)
+                    if (layout.isPhone && _showTranscript) ...[
+                      _buildTranscriptCard(theme, l10n, live, height: 150),
+                      const SizedBox(height: 12),
+                    ],
+
+                    // Bottom controls: tight 3-button arc on round watch, 4 on phone
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _LiveActionCircle(
+                          size: layout.isPhone ? 50 : 36,
+                          color: WatchTheme.dangerRed,
+                          filled: true,
+                          onTap: () async {
+                            await _liveService.disconnect();
+                            if (context.mounted) {
+                              Navigator.of(context).pop();
+                            }
+                          },
+                          child: const Icon(
+                            Icons.call_end_rounded,
+                            size: 18,
+                            color: Colors.white,
+                          ),
+                        ),
+                        SizedBox(width: layout.isPhone ? 16 : 10),
+                        _LiveActionCircle(
+                          size: layout.isPhone ? 54 : 44,
+                          color: live.isMicMuted
+                              ? const Color(0xFF262626)
+                              : Colors.white,
+                          filled: true,
+                          onTap: live.toggleMicMute,
+                          child: AppIcon(
+                            AppIconType.micWave,
+                            size: layout.isPhone ? 20 : 18,
+                            color: live.isMicMuted
+                                ? WatchTheme.dangerRed
+                                : Colors.black,
+                          ),
+                        ),
+                        if (layout.isPhone) ...[
+                          const SizedBox(width: 16),
+                          _LiveActionCircle(
+                            size: 50,
+                            color: const Color(0xFF1A1A1A),
+                            filled: false,
+                            onTap: live.toggleSpeakerMute,
+                            child: AppIcon(
+                              AppIconType.speaker,
+                              size: 18,
+                              color: live.isSpeakerMuted
+                                  ? WatchTheme.dangerRed
+                                  : Colors.white,
+                            ),
+                          ),
+                        ],
+                        SizedBox(width: layout.isPhone ? 16 : 10),
+                        _LiveActionCircle(
+                          size: layout.isPhone ? 50 : 36,
+                          color: const Color(0xFF1A1A1A),
+                          filled: false,
+                          onTap: () => _sendTextPrompt(layout.isWatch),
+                          child: const AppIcon(
+                            AppIconType.keyboard,
+                            size: 16,
+                            color: Colors.white,
+                          ),
                         ),
                       ],
                     ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
           );
         },
@@ -479,19 +509,19 @@ class _VoiceLiveScreenState extends State<VoiceLiveScreen> {
     return Container(
       height: height,
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface.withValues(alpha: 0.78),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: theme.colorScheme.outline),
+        color: const Color(0xFF111111),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF2C2C2C)),
       ),
       child: items.isEmpty
           ? Center(
               child: Text(
                 l10n.subtitlesPlaceholder,
-                style: TextStyle(
-                  fontSize: 10,
-                  color: theme.colorScheme.onSurfaceVariant,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: Color(0xFF8E8E8E),
                 ),
               ),
             )
@@ -504,7 +534,7 @@ class _VoiceLiveScreenState extends State<VoiceLiveScreen> {
                 itemBuilder: (context, index) {
                   final item = items[index];
                   return Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
+                    padding: const EdgeInsets.only(bottom: 5),
                     child: RichText(
                       text: TextSpan(
                         children: [
@@ -512,20 +542,18 @@ class _VoiceLiveScreenState extends State<VoiceLiveScreen> {
                             text:
                                 '${item.isUser ? l10n.youLabel : l10n.aiLabel}: ',
                             style: TextStyle(
-                              fontSize: 10,
+                              fontSize: 11,
                               fontWeight: FontWeight.w700,
                               color: item.isUser
-                                  ? WatchTheme.cyanPrimary
-                                  : WatchTheme.emeraldAccent,
+                                  ? Colors.white
+                                  : const Color(0xFFBDBDBD),
                             ),
                           ),
                           TextSpan(
                             text: item.text,
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: theme.colorScheme.onSurface.withValues(
-                                alpha: 0.9,
-                              ),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFFE5E5E5),
                             ),
                           ),
                         ],
@@ -556,13 +584,12 @@ class _LiveActionCircle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Material(
-      color: filled ? color : theme.colorScheme.surfaceContainer,
+      color: filled ? color : const Color(0xFF1A1A1A),
       shape: CircleBorder(
         side: filled
             ? BorderSide.none
-            : BorderSide(color: theme.colorScheme.outline),
+            : const BorderSide(color: Color(0xFF2C2C2C)),
       ),
       child: InkWell(
         customBorder: const CircleBorder(),

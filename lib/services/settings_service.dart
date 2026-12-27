@@ -2,12 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SettingsService with ChangeNotifier {
-  static const String modelFlashLite = 'gemini-3.5-flash-lite';
-  static const String modelAuto = 'gemini-flash-lite-latest';
-  static const String modelFlash37 = 'gemini-3.7-flash';
-  static const String modelErnie = 'baidu/ernie-5.5-flash-preview:free';
+  static const String modelUltra = 'prime-intellect/intellect-4:free';
+  static const String modelPro = 'nvidia/nemotron-3.5-super-vl:free';
+  static const String modelFast = 'liquid/lfm-3-1.7b:free';
 
-  static const String defaultModel = modelFlashLite;
+  static const String defaultModel = modelPro;
   static const String defaultLiveVoice = 'Puck';
 
   static const List<String> availableLiveVoices = [
@@ -19,19 +18,18 @@ class SettingsService with ChangeNotifier {
   ];
 
   static const List<Map<String, String>> availableModels = [
-    {'id': modelFlashLite, 'name': 'Gemini 3.5 Lite'},
-    {'id': modelAuto, 'name': 'Gemini Auto'},
-    {'id': modelFlash37, 'name': 'Gemini 3.7 Flash'},
-    {'id': modelErnie, 'name': 'Ernie 5.5 Free'},
+    {'id': modelUltra, 'name': '4.0 Ultra'},
+    {'id': modelPro, 'name': '4.0 Pro'},
+    {'id': modelFast, 'name': '4.0 Fast'},
   ];
 
   SharedPreferences? _prefs;
 
   ThemeMode _themeMode = ThemeMode.dark;
-  String _language = 'en';
+  String _language = 'uk';
   String _model = defaultModel;
   String _thinkingLevel = 'medium'; // 'off', 'low', 'medium', 'high'
-  String _backgroundTheme = 'amoled'; // 'amoled', 'aurora', 'ocean', 'sunset'
+  String _backgroundTheme = 'amoled'; // 'amoled', 'carbon', 'mist'
   String _liveVoice = defaultLiveVoice;
   String _customGeminiApiKey = '';
 
@@ -49,7 +47,7 @@ class SettingsService with ChangeNotifier {
         return m['name']!;
       }
     }
-    return availableModels.first['name']!;
+    return availableModels[1]['name']!;
   }
 
   Future<void> init() async {
@@ -61,13 +59,12 @@ class SettingsService with ChangeNotifier {
     if (_prefs == null) return;
 
     final themeIndex = _prefs!.getInt('themeMode') ?? 2;
-    _themeMode = ThemeMode
-        .values[themeIndex.clamp(0, ThemeMode.values.length - 1)];
+    _themeMode =
+        ThemeMode.values[themeIndex.clamp(0, ThemeMode.values.length - 1)];
 
-    final storedLang = _prefs!.getString('language') ?? 'en';
-    _language = const {'en', 'uk', 'sk'}.contains(storedLang)
-        ? storedLang
-        : 'en';
+    final storedLang = _prefs!.getString('language') ?? 'uk';
+    _language =
+        const {'en', 'uk', 'sk'}.contains(storedLang) ? storedLang : 'uk';
 
     final storedModel = _prefs!.getString('model');
     final isKnownModel = availableModels.any((m) => m['id'] == storedModel);
@@ -80,17 +77,14 @@ class SettingsService with ChangeNotifier {
 
     final rawBg = _prefs!.getString('backgroundTheme') ?? 'amoled';
     _backgroundTheme = switch (rawBg) {
-      'default' || 'darkVoid' || 'amoled' => 'amoled',
-      'aurora' => 'aurora',
-      'ocean' => 'ocean',
-      'sunset' => 'sunset',
+      'carbon' => 'carbon',
+      'mist' => 'mist',
       _ => 'amoled',
     };
 
     final rawVoice = _prefs!.getString('liveVoice') ?? defaultLiveVoice;
-    _liveVoice = availableLiveVoices.contains(rawVoice)
-        ? rawVoice
-        : defaultLiveVoice;
+    _liveVoice =
+        availableLiveVoices.contains(rawVoice) ? rawVoice : defaultLiveVoice;
 
     _customGeminiApiKey = _prefs!.getString('customGeminiApiKey') ?? '';
 

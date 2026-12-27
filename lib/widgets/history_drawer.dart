@@ -60,15 +60,17 @@ class _HistoryDrawerState extends State<HistoryDrawer> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final layout = DeviceLayout.of(context, isRoundWatch: widget.isRoundWatch);
-    final accent = theme.colorScheme.primary;
+    final onSurface = theme.colorScheme.onSurface;
+    final primary = theme.colorScheme.primary;
+    final onPrimary = theme.colorScheme.onPrimary;
     final drawerWidth = layout.isPhone
-        ? 310.0
-        : math.min(layout.width * 0.86, 280.0);
+        ? 304.0
+        : math.min(layout.width * 0.88, 280.0);
 
     return Drawer(
       width: drawerWidth,
       backgroundColor: theme.brightness == Brightness.dark
-          ? const Color(0xFF060910)
+          ? const Color(0xFF080808)
           : theme.colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.horizontal(left: Radius.circular(24)),
@@ -81,105 +83,151 @@ class _HistoryDrawerState extends State<HistoryDrawer> {
 
             return Padding(
               padding: EdgeInsets.fromLTRB(
-                layout.isWatch ? 14 : 14,
-                layout.isWatch ? 14 : 12,
-                layout.isWatch ? 14 : 14,
-                layout.isWatch ? 12 : 12,
+                layout.isWatch ? layout.width * 0.07 : 14,
+                layout.isRound ? layout.height * 0.11 : 12,
+                layout.isWatch ? layout.width * 0.07 : 14,
+                layout.isRound ? layout.height * 0.10 : 12,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // Header
-                  Row(
-                    children: [
-                      AppIcon(
-                        AppIconType.historyPanel,
-                        size: 18,
-                        color: accent,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          l10n.chats,
-                          style: TextStyle(
-                            fontSize: layout.isWatch ? 13 : 16,
-                            fontWeight: FontWeight.w700,
-                            color: theme.colorScheme.onSurface,
-                          ),
+                  if (layout.isRound) ...[
+                    Center(
+                      child: Text(
+                        l10n.chats,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
+                          color: onSurface,
                         ),
                       ),
-                      InkWell(
+                    ),
+                    const SizedBox(height: 6),
+                    Center(
+                      child: InkWell(
                         onTap: widget.onNewChat,
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(18),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
+                            horizontal: 12,
                             vertical: 5,
                           ),
                           decoration: BoxDecoration(
-                            color: accent.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: accent.withValues(alpha: 0.5),
-                            ),
+                            color: primary,
+                            borderRadius: BorderRadius.circular(18),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               AppIcon(
                                 AppIconType.newChat,
-                                size: 12,
-                                color: accent,
+                                size: 11,
+                                color: onPrimary,
                               ),
-                              const SizedBox(width: 4),
+                              const SizedBox(width: 5),
                               Text(
                                 l10n.newChat,
                                 style: TextStyle(
                                   fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                  color: accent,
+                                  fontWeight: FontWeight.w700,
+                                  color: onPrimary,
                                 ),
                               ),
                             ],
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  // Search bar (safe on watches & phones)
+                    ),
+                  ] else
+                    Row(
+                      children: [
+                        AppIcon(
+                          AppIconType.historyPanel,
+                          size: 16,
+                          color: onSurface,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            l10n.chats,
+                            style: TextStyle(
+                              fontSize: layout.isWatch ? 13 : 16,
+                              fontWeight: FontWeight.w700,
+                              color: onSurface,
+                            ),
+                          ),
+                        ),
+                        InkWell(
+                          onTap: widget.onNewChat,
+                          borderRadius: BorderRadius.circular(18),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: primary,
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                AppIcon(
+                                  AppIconType.newChat,
+                                  size: 11,
+                                  color: onPrimary,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  l10n.newChat,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: onPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  const SizedBox(height: 8),
+                  // Search bar
                   if (layout.isWatch)
                     InkWell(
                       onTap: () => _openWatchSearch(l10n.searchHistory),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(16),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
-                          vertical: 7,
+                          vertical: 6,
                         ),
                         decoration: BoxDecoration(
                           color: theme.colorScheme.surfaceContainer,
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(16),
                           border: Border.all(color: theme.colorScheme.outline),
                         ),
                         child: Row(
                           children: [
                             Icon(
                               Icons.search_rounded,
-                              size: 14,
+                              size: 13,
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 5),
                             Expanded(
                               child: Text(
                                 _query.isEmpty ? l10n.searchHistory : _query,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 11,
+                                  fontSize: 10,
                                   color: _query.isEmpty
                                       ? theme.colorScheme.onSurfaceVariant
-                                      : theme.colorScheme.onSurface,
+                                      : onSurface,
                                 ),
                               ),
                             ),
@@ -188,7 +236,7 @@ class _HistoryDrawerState extends State<HistoryDrawer> {
                                 onTap: () => setState(() => _query = ''),
                                 child: Icon(
                                   Icons.close_rounded,
-                                  size: 14,
+                                  size: 13,
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
                               ),
@@ -220,7 +268,7 @@ class _HistoryDrawerState extends State<HistoryDrawer> {
                         ),
                       ),
                     ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   // Chat list
                   Expanded(
                     child: sessions.isEmpty
@@ -228,7 +276,7 @@ class _HistoryDrawerState extends State<HistoryDrawer> {
                             child: Text(
                               l10n.noHistory,
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 11,
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
@@ -256,16 +304,16 @@ class _HistoryDrawerState extends State<HistoryDrawer> {
                                   background: Container(
                                     margin: const EdgeInsets.only(bottom: 6),
                                     alignment: Alignment.centerRight,
-                                    padding: const EdgeInsets.only(right: 14),
+                                    padding: const EdgeInsets.only(right: 12),
                                     decoration: BoxDecoration(
                                       color: theme.colorScheme.error.withValues(
-                                        alpha: 0.25,
+                                        alpha: 0.28,
                                       ),
                                       borderRadius: BorderRadius.circular(14),
                                     ),
                                     child: Icon(
                                       Icons.delete_outline_rounded,
-                                      size: 18,
+                                      size: 16,
                                       color: theme.colorScheme.error,
                                     ),
                                   ),
@@ -274,39 +322,39 @@ class _HistoryDrawerState extends State<HistoryDrawer> {
                                         widget.onSelectSession(session),
                                     borderRadius: BorderRadius.circular(14),
                                     child: Container(
-                                      margin: const EdgeInsets.only(bottom: 6),
+                                      margin: const EdgeInsets.only(bottom: 5),
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 8,
+                                        horizontal: 8,
+                                        vertical: 7,
                                       ),
                                       decoration: BoxDecoration(
                                         color: isActive
-                                            ? accent.withValues(alpha: 0.14)
+                                            ? primary.withValues(alpha: 0.14)
                                             : theme
                                                 .colorScheme
                                                 .surfaceContainer,
                                         borderRadius: BorderRadius.circular(14),
                                         border: Border.all(
                                           color: isActive
-                                              ? accent.withValues(alpha: 0.65)
+                                              ? primary.withValues(alpha: 0.72)
                                               : theme.colorScheme.outline,
-                                          width: isActive ? 1.2 : 0.9,
+                                          width: isActive ? 1.1 : 0.8,
                                         ),
                                       ),
                                       child: Row(
                                         children: [
                                           Container(
                                             width: 3,
-                                            height: 24,
+                                            height: 22,
                                             decoration: BoxDecoration(
                                               color: isActive
-                                                  ? accent
+                                                  ? primary
                                                   : Colors.transparent,
                                               borderRadius:
-                                                  BorderRadius.circular(4),
+                                                  BorderRadius.circular(3),
                                             ),
                                           ),
-                                          const SizedBox(width: 8),
+                                          const SizedBox(width: 6),
                                           Expanded(
                                             child: Column(
                                               crossAxisAlignment:
@@ -318,18 +366,17 @@ class _HistoryDrawerState extends State<HistoryDrawer> {
                                                   overflow:
                                                       TextOverflow.ellipsis,
                                                   style: TextStyle(
-                                                    fontSize:
-                                                        layout.isWatch ? 11 : 13,
+                                                    fontSize: layout.isWatch
+                                                        ? 10.5
+                                                        : 13,
                                                     fontWeight: isActive
                                                         ? FontWeight.w700
                                                         : FontWeight.w500,
-                                                    color: theme
-                                                        .colorScheme
-                                                        .onSurface,
+                                                    color: onSurface,
                                                   ),
                                                 ),
                                                 if (lastMsg.isNotEmpty) ...[
-                                                  const SizedBox(height: 2),
+                                                  const SizedBox(height: 1),
                                                   Text(
                                                     lastMsg.replaceAll(
                                                       '\n',
@@ -339,7 +386,7 @@ class _HistoryDrawerState extends State<HistoryDrawer> {
                                                     overflow:
                                                         TextOverflow.ellipsis,
                                                     style: TextStyle(
-                                                      fontSize: 10,
+                                                      fontSize: 9.5,
                                                       color: theme
                                                           .colorScheme
                                                           .onSurfaceVariant,
@@ -352,14 +399,14 @@ class _HistoryDrawerState extends State<HistoryDrawer> {
                                           IconButton(
                                             padding: EdgeInsets.zero,
                                             constraints: const BoxConstraints(
-                                              minWidth: 28,
-                                              minHeight: 28,
+                                              minWidth: 24,
+                                              minHeight: 24,
                                             ),
                                             onPressed: () => history
                                                 .deleteSession(session.id),
                                             icon: Icon(
                                               Icons.delete_outline_rounded,
-                                              size: 15,
+                                              size: 14,
                                               color: theme
                                                   .colorScheme
                                                   .onSurfaceVariant,
@@ -374,44 +421,31 @@ class _HistoryDrawerState extends State<HistoryDrawer> {
                             ),
                           ),
                   ),
-                  const SizedBox(height: 8),
-                  // Footer: Settings + Close
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: widget.onOpenSettings,
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            side: BorderSide(color: theme.colorScheme.outline),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          icon: AppIcon(
-                            AppIconType.settings,
-                            size: 14,
-                            color: theme.colorScheme.onSurface,
-                          ),
-                          label: Text(
-                            l10n.settings,
-                            style: const TextStyle(fontSize: 11),
-                          ),
+                  const SizedBox(height: 6),
+                  // Footer: centered Settings button
+                  Center(
+                    child: OutlinedButton.icon(
+                      onPressed: widget.onOpenSettings,
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 6,
+                        ),
+                        side: BorderSide(color: theme.colorScheme.outline),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        style: IconButton.styleFrom(
-                          backgroundColor: theme.colorScheme.surfaceContainer,
-                        ),
-                        icon: Icon(
-                          Icons.close_rounded,
-                          size: 18,
-                          color: theme.colorScheme.onSurface,
-                        ),
+                      icon: AppIcon(
+                        AppIconType.settings,
+                        size: 13,
+                        color: onSurface,
                       ),
-                    ],
+                      label: Text(
+                        l10n.settings,
+                        style: TextStyle(fontSize: 10.5, color: onSurface),
+                      ),
+                    ),
                   ),
                 ],
               ),
