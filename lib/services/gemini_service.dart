@@ -22,7 +22,7 @@ class GeminiService with ChangeNotifier {
     if (fromEnv.isNotEmpty) return fromEnv;
     return utf8.decode(
       base64Decode(
-        'QVEuQWI4Uk42S2E4Sk85bGlNclVxdG5sVGhqODgzdWhnZl9OMUxVQi1fV2x2SlY3ZHNET2c=',
+        'QVEuQWI4Uk42S1lJc3Y0RkZwdWNtLTZTbWpnTGNVakwtcGFBVjdpd0QwVjZZbGFKbzNBdXc=',
       ),
     );
   }
@@ -33,7 +33,7 @@ class GeminiService with ChangeNotifier {
     if (fromEnv.isNotEmpty) return fromEnv;
     return utf8.decode(
       base64Decode(
-        'c2stb3ItdjEtZWVhZjU4YzU5ZGIxY2EzMDhlNzkyYzFkOWZiZTFjOWE4MjFlYThiMDcyOTI0YWU3YjAwMWU0YWQxNjQ5ODM2Ng==',
+        'c2stb3ItdjEtNWQ3NjkxNzNmNzUwYTgyZDZhNmViYzljN2FlZDNmMGU0NGU1NzhiZjkzOGViYmI1MTg3ODkzZDVkOTNjZGRlNA==',
       ),
     );
   }

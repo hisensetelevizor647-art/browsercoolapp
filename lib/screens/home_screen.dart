@@ -581,12 +581,16 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    settings.modelDisplayName,
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w600,
-                      color: onSurface,
+                  Flexible(
+                    child: Text(
+                      settings.modelDisplayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w600,
+                        color: onSurface,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 2),
@@ -695,88 +699,91 @@ class _HomeScreenState extends State<HomeScreen> {
     DeviceLayout layout,
   ) {
     final onSurface = theme.colorScheme.onSurface;
-    final logoSize = layout.isPhone ? 74.0 : 54.0;
+    final logoSize = layout.isPhone ? 74.0 : (layout.height < 210 ? 44.0 : 50.0);
 
     if (gemini.chatHistory.isEmpty && !gemini.isLoading) {
       return Center(
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: layout.horizontalPadding),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Signature OleksandrAI OA logo
-              GestureDetector(
-                onTap: _openVoiceLiveMode,
-                child: Container(
-                  width: logoSize,
-                  height: logoSize,
-                  padding: EdgeInsets.all(logoSize * 0.16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: theme.colorScheme.outline.withValues(alpha: 0.45),
-                      width: 1,
-                    ),
-                  ),
-                  child: ClipOval(
-                    child: Image.asset(
-                      'assets/icon/app_icon.png',
-                      fit: BoxFit.contain,
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(height: layout.isPhone ? 12 : 7),
-              Text(
-                'OleksandrAI',
-                style: TextStyle(
-                  fontSize: layout.isPhone ? 18 : 12,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.3,
-                  color: onSurface,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                l10n.tapToSpeak,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: layout.isPhone ? 13 : 9.5,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              if (layout.isPhone) ...[
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.center,
-                  children: l10n.quickPrompts.map((prompt) {
-                    return InkWell(
-                      onTap: () => _sendMessage(prompt),
-                      borderRadius: BorderRadius.circular(18),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surfaceContainer,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: theme.colorScheme.outline),
-                        ),
-                        child: Text(
-                          prompt,
-                          style: TextStyle(fontSize: 12, color: onSurface),
-                        ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Signature OleksandrAI OA logo
+                GestureDetector(
+                  onTap: _openVoiceLiveMode,
+                  child: Container(
+                    width: logoSize,
+                    height: logoSize,
+                    padding: EdgeInsets.all(logoSize * 0.16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: theme.colorScheme.outline.withValues(alpha: 0.45),
+                        width: 1,
                       ),
-                    );
-                  }).toList(),
+                    ),
+                    child: ClipOval(
+                      child: Image.asset(
+                        'assets/icon/app_icon.png',
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                  ),
                 ),
+                SizedBox(height: layout.isPhone ? 12 : 5),
+                Text(
+                  'OleksandrAI',
+                  style: TextStyle(
+                    fontSize: layout.isPhone ? 18 : 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.3,
+                    color: onSurface,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  l10n.tapToSpeak,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: layout.isPhone ? 13 : 9.5,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                if (layout.isPhone) ...[
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: l10n.quickPrompts.map((prompt) {
+                      return InkWell(
+                        onTap: () => _sendMessage(prompt),
+                        borderRadius: BorderRadius.circular(18),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainer,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: theme.colorScheme.outline),
+                          ),
+                          child: Text(
+                            prompt,
+                            style: TextStyle(fontSize: 12, color: onSurface),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       );
@@ -822,11 +829,15 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                       const SizedBox(width: 7),
-                      Text(
-                        l10n.thinkingForSeconds(gemini.thinkingSeconds),
-                        style: TextStyle(
-                          fontSize: layout.isPhone ? 12 : 9.5,
-                          color: theme.colorScheme.onSurfaceVariant,
+                      Flexible(
+                        child: Text(
+                          l10n.thinkingForSeconds(gemini.thinkingSeconds),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: layout.isPhone ? 12 : 9.5,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ],
@@ -1137,16 +1148,20 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: Colors.white,
                 ),
               ),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                alignment: WrapAlignment.center,
                 children: [
                   OutlinedButton(
                     onPressed: _cancelDictation,
                     style: OutlinedButton.styleFrom(
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
-                        vertical: 4,
+                        vertical: 5,
                       ),
                       side: const BorderSide(color: Color(0xFF404040)),
                       shape: RoundedRectangleBorder(
@@ -1158,15 +1173,16 @@ class _HomeScreenState extends State<HomeScreen> {
                       style: const TextStyle(fontSize: 10, color: Colors.white),
                     ),
                   ),
-                  const SizedBox(width: 8),
                   FilledButton(
                     onPressed: _finishDictation,
                     style: FilledButton.styleFrom(
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       backgroundColor: Colors.white,
                       foregroundColor: Colors.black,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
-                        vertical: 4,
+                        vertical: 5,
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(18),

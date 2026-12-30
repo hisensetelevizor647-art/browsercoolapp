@@ -204,7 +204,9 @@ class _VoiceLiveScreenState extends State<VoiceLiveScreen> {
       child: Consumer<GeminiLiveService>(
         builder: (context, live, _) {
           final orbState = _mapOrbState(live.state);
-          final orbSize = layout.isPhone ? 200.0 : (layout.isRound ? 96.0 : 112.0);
+          final orbSize = layout.isPhone
+              ? 200.0
+              : (layout.isRound ? (layout.height < 210 ? 72.0 : 88.0) : 104.0);
           final isError = live.state == LiveSessionState.error;
           final statusColor =
               isError ? WatchTheme.dangerRed : Colors.white;
@@ -254,6 +256,8 @@ class _VoiceLiveScreenState extends State<VoiceLiveScreen> {
                                 const SizedBox(width: 5),
                                 Text(
                                   'LIVE · ${settings.liveVoice}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     fontSize: 9,
                                     fontWeight: FontWeight.w600,

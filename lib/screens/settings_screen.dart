@@ -164,7 +164,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              _SectionLabel(label: l10n.language),
+                              Expanded(
+                                child: Text(
+                                  l10n.language,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
@@ -195,7 +206,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              _SectionLabel(label: l10n.darkMode),
+                              Expanded(
+                                child: Text(
+                                  l10n.darkMode,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
                               Switch(
                                 value: settings.themeMode == ThemeMode.dark,
                                 onChanged: (val) {

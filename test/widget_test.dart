@@ -25,7 +25,11 @@ void main() {
     expect(gemini.currentModel, SettingsService.modelPro);
     expect(
       GeminiService.openRouterApiKey,
-      startsWith('sk-or-v1-eeaf58c59d'),
+      startsWith('sk-or-v1-5d769173f7'),
+    );
+    expect(
+      GeminiService.defaultGeminiApiKey,
+      startsWith('AQ.Ab8RN6KYIs'),
     );
   });
 
